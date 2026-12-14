@@ -48,3 +48,6 @@ blob-report/
 *.ndf
 *.ldf
 *.bak
+
+# Local PrimeNG development license
+/frontend/prime-license.local.ts

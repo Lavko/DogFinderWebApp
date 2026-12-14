@@ -16,18 +16,40 @@
             "tsConfig": "tsconfig.app.json"
           },
           "configurations": {
-            "production": { "outputHashing": "all" },
-            "development": { "optimization": false, "sourceMap": true }
+            "production": {
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "sourceMap": true
+            },
+            "local": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/prime-license.ts",
+                  "with": "prime-license.local.ts"
+                }
+              ]
+            }
           },
           "defaultConfiguration": "production"
         },
         "serve": {
           "builder": "@angular/build:dev-server",
-          "options": { "buildTarget": "DogFinderApp:build:development" }
+          "options": {
+            "buildTarget": "DogFinderApp:build:development"
+          },
+          "configurations": {
+            "local": {
+              "buildTarget": "DogFinderApp:build:development,local"
+            }
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test",
-          "options": { "tsConfig": "tsconfig.spec.json" }
+          "options": {
+            "tsConfig": "tsconfig.spec.json"
+          }
         }
       }
     }
