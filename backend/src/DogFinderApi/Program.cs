@@ -1,0 +1,32 @@
+using DogFinderApi.Data;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddDbContext<DogFinderDbContext>((services, options) =>
+{
+    var connection = services.GetRequiredService<IConfiguration>().GetConnectionString("DogFinder");
+    if (string.IsNullOrWhiteSpace(connection))
+    {
+        throw new InvalidOperationException("Set ConnectionStrings:DogFinder before starting the API.");
+    }
+
+    options.UseSqlServer(connection);
+});
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<DogFinderDbContext>();
+    if (!await db.Database.CanConnectAsync(app.Lifetime.ApplicationStopping))
+    {
+        throw new InvalidOperationException("Cannot connect to the local DogFinder database.");
+    }
+
+    app.Logger.LogInformation("DogFinder database connection verified.");
+}
+
+await app.RunAsync();
+
+public partial class Program;

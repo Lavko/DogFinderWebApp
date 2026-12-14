@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DogFinderApi/DogFinderApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DogFinderApi.Tests/DogFinderApi.Tests.csproj" />
+  </Folder>
+</Solution>
