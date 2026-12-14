@@ -13,6 +13,7 @@
           "options": {
             "browser": "src/main.ts",
             "index": "src/index.html",
+            "styles": ["src/styles.css"],
             "tsConfig": "tsconfig.app.json"
           },
           "configurations": {

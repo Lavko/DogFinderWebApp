@@ -9,9 +9,8 @@ npm ci
 npm start
 ```
 
-Open http://localhost:4200/. The standalone Angular shell displays a DogFinder
-tag styled with the PrimeNG Aura preset. No API or database is required.
-The router has no application routes yet. Issue #5 adds the landing page.
+Open http://localhost:4200/ to see the centered “Welcome to DogFinder!”
+heading. The landing page works without an API or database.
 
 ## Validation
 
@@ -25,6 +24,19 @@ npm run build
 ESLint checks TypeScript and Angular templates. The Angular test builder runs
 Vitest with jsdom. Use `npm test` for watch mode. The production build writes
 static files to `dist/DogFinderApp/browser/`.
+
+## Landing page browser tests
+
+After installing frontend dependencies, run the following from `frontend/`.
+Playwright starts the frontend on port 4205 and tests desktop and mobile
+Chromium viewports without a backend.
+
+```sh
+cd ../e2e
+npm ci
+npx playwright install chromium --only-shell
+npm test -- landing.spec.ts
+```
 
 ## Local PrimeNG license
 
