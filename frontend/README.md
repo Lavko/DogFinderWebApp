@@ -10,7 +10,7 @@ npm start
 ```
 
 Open http://localhost:4200/. The standalone Angular shell displays a DogFinder
-tag styled with the PrimeNG Aura preset. No API or database is required.
+tag using PrimeNG Community in unstyled mode. No API or database is required.
 The router has no application routes yet. Issue #5 adds the landing page.
 
 ## Validation
