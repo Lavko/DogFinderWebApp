@@ -7,7 +7,13 @@ import { primeLicense } from './prime-license';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter([]),
+    provideRouter([
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () => import('./landing/landing').then(m => m.Landing),
+      },
+    ]),
     providePrimeNG({ license: primeLicense, theme: { preset: Aura } }),
   ],
 };

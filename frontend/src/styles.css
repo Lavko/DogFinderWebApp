@@ -1,0 +1,8 @@
+:root {
+  --landing-background: white;
+  --landing-foreground: black;
+}
+
+body {
+  margin: 0;
+}
