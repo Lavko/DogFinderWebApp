@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forge Review"
+  short_description: "Review a diff against acceptance criteria"
+  default_prompt: "Use $forge-review to review a diff against acceptance criteria for DogFinder."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "API Contract"
+  short_description: "Design and verify OpenAPI changes"
+  default_prompt: "Use $api-contract to design and verify OpenAPI changes for DogFinder."

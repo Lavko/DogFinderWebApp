@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forge Verify Story"
+  short_description: "Verify story criteria with Playwright"
+  default_prompt: "Use $forge-verify-story to verify story criteria with Playwright for DogFinder."

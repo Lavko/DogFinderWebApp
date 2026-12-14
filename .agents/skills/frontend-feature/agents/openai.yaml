@@ -1,0 +1,4 @@
+interface:
+  display_name: "Frontend Feature"
+  short_description: "Build and verify an Angular feature"
+  default_prompt: "Use $frontend-feature to build and verify an Angular feature for DogFinder."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forge Plan Story"
+  short_description: "Break a story into dependent tasks"
+  default_prompt: "Use $forge-plan-story to break a story into dependent tasks for DogFinder."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Forge Implement Task"
+  short_description: "Implement one assigned GitHub task"
+  default_prompt: "Use $forge-implement-task to implement one assigned GitHub task for DogFinder."

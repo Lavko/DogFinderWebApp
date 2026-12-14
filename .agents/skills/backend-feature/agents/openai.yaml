@@ -1,0 +1,4 @@
+interface:
+  display_name: "Backend Feature"
+  short_description: "Build a tested .NET vertical slice"
+  default_prompt: "Use $backend-feature to build a tested .NET vertical slice for DogFinder."

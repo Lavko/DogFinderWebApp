@@ -1,0 +1,50 @@
+# Operating systems and IDEs
+.DS_Store
+Thumbs.db
+.idea/
+.vs/
+.vscode/
+*.iml
+*.user
+*.suo
+*.sln.DotSettings.user
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pfx
+*.p12
+*.key
+/backend/**/appsettings.Local.json
+/backend/**/appsettings.*.Local.json
+
+# .NET builds and test results
+/backend/**/[Bb]in/
+/backend/**/[Oo]bj/
+/backend/artifacts/
+TestResults/
+*.trx
+
+# Angular and Node.js
+node_modules/
+.angular/
+dist/
+out-tsc/
+.npm/
+*.tsbuildinfo
+*.log
+
+# Coverage and Playwright
+coverage/
+test-results/
+playwright-report/
+blob-report/
+**/playwright/.auth/
+
+# Local SQL Server data and backups
+*.mdf
+*.ndf
+*.ldf
+*.bak
