@@ -10,6 +10,8 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
     {
         builder.ToTable("Positions", table =>
         {
+            table.HasCheckConstraint("CK_Positions_TrackerId",
+                TrackerConfiguration.TrackerIdCheck(nameof(Position.TrackerId)));
             table.HasCheckConstraint("CK_Positions_Latitude", "[Latitude] BETWEEN -90 AND 90");
             table.HasCheckConstraint("CK_Positions_Longitude", "[Longitude] BETWEEN -180 AND 180");
             table.HasCheckConstraint("CK_Positions_Speed", "[Speed] >= 0");

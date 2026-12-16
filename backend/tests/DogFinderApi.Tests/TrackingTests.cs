@@ -54,6 +54,30 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
         Assert.Contains("CK_Trackers_Id", Assert.IsType<SqlException>(error.InnerException).Message);
     }
 
+    [Theory]
+    [InlineData("TRK-001 ")]
+    [InlineData(" TRK-001")]
+    [InlineData("TRK:001")]
+    public async Task PositionRequiresExactTrackerId(string invalidId)
+    {
+        await using var db = server.CreateContext($"ExactTrackerId_{Guid.NewGuid():N}");
+        await db.Database.MigrateAsync();
+        db.Trackers.AddRange(new Tracker { Id = "TRK-001", OwnerId = "owner" },
+            new Tracker { Id = "TRK-001_ABC", OwnerId = "owner" });
+        db.Positions.AddRange(Fix("TRK-001", Start), Fix("TRK-001_ABC", Start));
+        await db.SaveChangesAsync();
+
+        db.Positions.Add(Fix(invalidId, Start.AddTicks(1)));
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        var sql = Assert.IsType<SqlException>(error.InnerException);
+        Assert.Equal(547, sql.Number);
+        if (invalidId.EndsWith(' '))
+        {
+            Assert.Contains("CK_Positions_TrackerId", sql.Message);
+        }
+        Assert.Equal(2, await db.Positions.CountAsync());
+    }
+
     [Fact]
     public async Task MigrationCreatesEmptySchemaAndCanBeReversed()
     {

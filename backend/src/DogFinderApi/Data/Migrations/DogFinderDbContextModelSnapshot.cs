@@ -71,6 +71,8 @@ namespace DogFinderApi.Data.Migrations
                             t.HasCheckConstraint("CK_Positions_RecordedAtUtc", "DATEPART(TZOFFSET, [RecordedAt]) = 0");
 
                             t.HasCheckConstraint("CK_Positions_Speed", "[Speed] >= 0");
+
+                            t.HasCheckConstraint("CK_Positions_TrackerId", "LEN([TrackerId]) > 0 AND DATALENGTH([TrackerId]) = DATALENGTH(RTRIM([TrackerId])) AND REPLACE([TrackerId], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
                         });
                 });
 
@@ -91,7 +93,7 @@ namespace DogFinderApi.Data.Migrations
 
                     b.ToTable("Trackers", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Trackers_Id", "LEN([Id]) > 0 AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
+                            t.HasCheckConstraint("CK_Trackers_Id", "LEN([Id]) > 0 AND DATALENGTH([Id]) = DATALENGTH(RTRIM([Id])) AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
 
                             t.HasCheckConstraint("CK_Trackers_OwnerId", "LEN([OwnerId]) > 0");
                         });

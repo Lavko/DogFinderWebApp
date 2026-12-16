@@ -21,7 +21,7 @@ namespace DogFinderApi.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Trackers", x => x.Id);
-                    table.CheckConstraint("CK_Trackers_Id", "LEN([Id]) > 0 AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
+                    table.CheckConstraint("CK_Trackers_Id", "LEN([Id]) > 0 AND DATALENGTH([Id]) = DATALENGTH(RTRIM([Id])) AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
                     table.CheckConstraint("CK_Trackers_OwnerId", "LEN([OwnerId]) > 0");
                 });
 
@@ -46,6 +46,7 @@ namespace DogFinderApi.Data.Migrations
                     table.CheckConstraint("CK_Positions_Longitude", "[Longitude] BETWEEN -180 AND 180");
                     table.CheckConstraint("CK_Positions_RecordedAtUtc", "DATEPART(TZOFFSET, [RecordedAt]) = 0");
                     table.CheckConstraint("CK_Positions_Speed", "[Speed] >= 0");
+                    table.CheckConstraint("CK_Positions_TrackerId", "LEN([TrackerId]) > 0 AND DATALENGTH([TrackerId]) = DATALENGTH(RTRIM([TrackerId])) AND REPLACE([TrackerId], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
                     table.ForeignKey(
                         name: "FK_Positions_Trackers_TrackerId",
                         column: x => x.TrackerId,

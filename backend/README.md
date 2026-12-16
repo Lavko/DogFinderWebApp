@@ -48,6 +48,8 @@ least-privilege account and a trusted certificate.
 ## Tracking schema and SQL review
 
 Tracker identifiers use the OpenAPI alphabet and case-sensitive comparisons.
+Both Trackers.Id and Positions.TrackerId reject whitespace, including trailing
+spaces that SQL Server can otherwise ignore during foreign key comparisons.
 Positions store WGS84 degrees and optional speed in m/s. SQL Server assigns
 CreatedAt in UTC. RecordedAt is the device timestamp. Both retain seven
 fractional digits. The unique (TrackerId, RecordedAt) index supports equality

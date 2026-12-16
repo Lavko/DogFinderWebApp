@@ -13,7 +13,7 @@ CREATE TABLE [Trackers] (
     [Id] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
     [OwnerId] nvarchar(100) COLLATE Latin1_General_100_BIN2 NOT NULL,
     CONSTRAINT [PK_Trackers] PRIMARY KEY ([Id]),
-    CONSTRAINT [CK_Trackers_Id] CHECK (LEN([Id]) > 0 AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'),
+    CONSTRAINT [CK_Trackers_Id] CHECK (LEN([Id]) > 0 AND DATALENGTH([Id]) = DATALENGTH(RTRIM([Id])) AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'),
     CONSTRAINT [CK_Trackers_OwnerId] CHECK (LEN([OwnerId]) > 0)
 );
 
@@ -31,6 +31,7 @@ CREATE TABLE [Positions] (
     CONSTRAINT [CK_Positions_Longitude] CHECK ([Longitude] BETWEEN -180 AND 180),
     CONSTRAINT [CK_Positions_RecordedAtUtc] CHECK (DATEPART(TZOFFSET, [RecordedAt]) = 0),
     CONSTRAINT [CK_Positions_Speed] CHECK ([Speed] >= 0),
+    CONSTRAINT [CK_Positions_TrackerId] CHECK (LEN([TrackerId]) > 0 AND DATALENGTH([TrackerId]) = DATALENGTH(RTRIM([TrackerId])) AND REPLACE([TrackerId], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'),
     CONSTRAINT [FK_Positions_Trackers_TrackerId] FOREIGN KEY ([TrackerId]) REFERENCES [Trackers] ([Id]) ON DELETE NO ACTION
 );
 
