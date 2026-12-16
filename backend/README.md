@@ -24,6 +24,8 @@ dotnet tool restore
 dotnet restore
 dotnet ef database update --project src/DogFinderApi
 docker compose exec -T sql sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -d DogFinder' < scripts/local-trackers.sql
+export LocalDevice__TrackerId=TRK-001
+export LocalDevice__OwnerId=local-owner-1
 dotnet run --project src/DogFinderApi
 ```
 
@@ -45,6 +47,30 @@ isolated local development. Never commit credentials. Outside Development,
 supply ConnectionStrings__DogFinder through deployment secrets with a
 least-privilege account and a trusted certificate.
 
+## Submit a synthetic device measurement
+
+Only Development registers the POST operation. Use loopback with synthetic
+data only. The server requires both LocalDevice settings above and checks
+the current owner in SQL Server on every submission. Missing assignments,
+unknown trackers and mismatches return the same 404. Any local caller can
+simulate the assigned device. This is not authentication. Never expose the
+development host through a public interface or proxy.
+
+From another terminal, submit a synthetic fix using the [OpenAPI contract](../contracts/openapi.yaml).
+
+```sh
+curl -i http://localhost:5255/api/trackers/TRK-001/positions \
+  -H 'Content-Type: application/json' \
+  -d '{"latitude":0,"longitude":0,"recordedAt":"2026-01-01T10:00:00.1234567Z"}'
+```
+
+A new measurement returns 201. Repeating it returns 200. Omitting speed
+is equivalent to sending null. Changing coordinates or speed at the same
+instant returns 409 and preserves the original. Invalid input returns 400.
+Use UTC with a Z suffix and at most seven fractional digits. Submit delayed
+fixes with their original device timestamps. SQL Server serializes writes
+per tracker using an update lock during the assignment and retry checks.
+
 ## Tracking schema and SQL review
 
 Tracker identifiers use the OpenAPI alphabet and case-sensitive comparisons.
@@ -56,7 +82,7 @@ fractional digits. The unique (TrackerId, RecordedAt) index supports equality
 on tracker and a time range ordered by RecordedAt, then Id. The clustered Id
 is already available as the row locator and timestamps cannot tie within a
 tracker. There is no separate index for the foreign key or the ordering.
-Keep owner checks in the read and ingestion slices.
+Check ownership in each tracking operation.
 
 The SQL in `scripts/review/` is a review snapshot of both migration directions.
 Use EF for local setup. To reproduce the SQL with the connection string exported, run
