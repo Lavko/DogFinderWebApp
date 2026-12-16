@@ -24,6 +24,7 @@ dotnet tool restore
 dotnet restore
 dotnet ef database update --project src/DogFinderApi
 docker compose exec -T sql sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -d DogFinder' < scripts/local-trackers.sql
+export LocalOwner__OwnerId=local-owner-1
 export LocalDevice__TrackerId=TRK-001
 export LocalDevice__OwnerId=local-owner-1
 dotnet run --project src/DogFinderApi
@@ -70,6 +71,33 @@ instant returns 409 and preserves the original. Invalid input returns 400.
 Use UTC with a Z suffix and at most seven fractional digits. Submit delayed
 fixes with their original device timestamps. SQL Server serializes writes
 per tracker using an update lock during the assignment and retry checks.
+
+## Read synthetic tracker history
+
+In Development, GET requires a loopback connection and a configured
+`LocalOwner__OwnerId` matching the tracker owner in SQL Server. This setting
+is independent of the device assignment. Unknown trackers, other owners
+and missing assignments return 404. Any local caller can act as the
+configured synthetic owner. Keep this host private and use synthetic data only.
+
+```sh
+curl -G http://localhost:5255/api/trackers/TRK-001/positions \
+  --data-urlencode 'from=2026-01-01T00:00:00Z' \
+  --data-urlencode 'to=2026-01-02T00:00:00Z' \
+  --data-urlencode 'limit=100'
+```
+
+Supply UTC timestamps with a Z suffix. The interval includes `from`, excludes
+`to` and must be positive and at most seven days. The default and maximum
+page size is 5000. Results follow device time, then internal ID. An empty
+`positions` array with `hasRecordedPositions: true` means the tracker has
+history outside the returned page. A false flag means it has never reported.
+
+Pass each non-null `nextCursor` as `cursor` with the same tracker and bounds.
+ASP.NET Core Data Protection protects the continuation key. Invalid queries
+and mismatched cursors return 400. Each page rechecks ownership. Pages do
+not share a database snapshot. Refresh without a cursor to include delayed
+measurements earlier than the last returned point.
 
 ## Tracking schema and SQL review
 

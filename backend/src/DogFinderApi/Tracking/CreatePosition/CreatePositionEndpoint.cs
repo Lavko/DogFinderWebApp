@@ -26,8 +26,7 @@ internal static class CreatePositionEndpoint
             return Unavailable();
         }
 
-        if (trackerId.Length is < 1 or > 100 ||
-            trackerId.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
+        if (!TrackingInput.ValidId(trackerId))
         {
             return Invalid();
         }
