@@ -13,7 +13,7 @@
           "options": {
             "browser": "src/main.ts",
             "index": "src/index.html",
-            "styles": ["src/styles.css"],
+            "styles": ["node_modules/leaflet/dist/leaflet.css", "src/styles.css"],
             "tsConfig": "tsconfig.app.json"
           },
           "configurations": {
@@ -22,10 +22,20 @@
             },
             "development": {
               "optimization": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/tracker-map/tile-provider.ts",
+                  "with": "src/app/tracker-map/tile-provider.development.ts"
+                }
+              ]
             },
             "local": {
               "fileReplacements": [
+                {
+                  "replace": "src/app/tracker-map/tile-provider.ts",
+                  "with": "src/app/tracker-map/tile-provider.development.ts"
+                },
                 {
                   "replace": "src/app/prime-license.ts",
                   "with": "prime-license.local.ts"

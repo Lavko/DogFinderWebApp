@@ -1,9 +1,19 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
 
 @Component({
   selector: 'app-landing',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '<main><h1>Welcome to DogFinder!</h1></main>',
+  imports: [RouterLink, ButtonModule],
+  template: `
+    <main>
+      <div class="welcome">
+        <h1>Welcome to DogFinder!</h1>
+        <a pButton [routerLink]="['/trackers', trackerId, 'map']">Open tracker map</a>
+      </div>
+    </main>
+  `,
   styles: `
     main {
       display: grid;
@@ -11,6 +21,18 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
       min-height: 100dvh;
       background: var(--landing-background);
       color: var(--landing-foreground);
+    }
+
+    .welcome {
+      display: grid;
+      justify-items: center;
+      position: relative;
+    }
+
+    a {
+      position: absolute;
+      inset-block-start: calc(100% + 1.25rem);
+      white-space: nowrap;
     }
 
     h1 {
@@ -22,4 +44,6 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
     }
   `,
 })
-export class Landing {}
+export class Landing {
+  protected readonly trackerId = 'TRK-001';
+}

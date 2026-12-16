@@ -17,6 +17,10 @@ export const appConfig: ApplicationConfig = {
         pathMatch: 'full',
         loadComponent: () => import('./landing/landing').then(m => m.Landing),
       },
+      {
+        path: 'trackers/:trackerId/map',
+        loadComponent: () => import('./tracker-map/tracker-map').then(m => m.TrackerMap),
+      },
     ]),
     providePrimeNG({ license: primeLicense, theme: { preset: Aura } }),
   ],
