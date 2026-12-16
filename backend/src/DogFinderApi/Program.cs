@@ -1,3 +1,4 @@
+using DogFinderApi.Tracking.CreatePosition;
 using DogFinderApi.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,6 +26,7 @@ if (app.Environment.IsDevelopment())
     }
 
     app.Logger.LogInformation("DogFinder database connection verified.");
+    app.MapCreatePosition();
 }
 
 await app.RunAsync();
