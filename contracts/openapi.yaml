@@ -1,0 +1,244 @@
+openapi: 3.0.3
+info:
+  title: DogFinder Tracking API
+  version: 1.0.0
+  description: |
+    Synthetic data only. Register these operations only in local Development
+    and isolated tests. The server checks its configured synthetic owner
+    assignment for reads and device assignment for writes on every request.
+    A tracker ID alone grants no access. Return the same 404 for unknown
+    and inaccessible trackers. Never log location payloads or include
+    coordinates in errors. Require device and owner authentication and
+    ownership checks before public deployment or handling real data.
+servers:
+  - url: http://localhost:5255
+    description: Local ASP.NET Core development host
+security: []
+tags:
+  - name: Tracking
+    description: Device measurements and owner route history
+paths:
+  /api/trackers/{trackerId}/positions:
+    parameters:
+      - name: trackerId
+        in: path
+        required: true
+        description: Explicitly provisioned identifier. No automatic registration.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[A-Za-z0-9_-]+$'
+        example: TRK-001
+    post:
+      tags: [Tracking]
+      operationId: createTrackerPosition
+      summary: Submit one device measurement
+      description: |
+        Device only. Accept delayed fixes. Enforce uniqueness atomically on
+        (trackerId, recordedAt) at full UTC precision. Compare coordinates
+        and speed numerically, treating missing speed as null. A retry or
+        conflict leaves the original unchanged. SQL Server generates createdAt
+        in UTC on insert. Neither createdAt nor a message ID is sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePosition'
+            examples:
+              first:
+                summary: New measurement returns 201
+                value: {latitude: 0, longitude: 0, recordedAt: '2026-12-01T10:00:00.1234567Z'}
+              retry:
+                summary: Same measurement with explicit null speed returns 200
+                value: {latitude: 0, longitude: 0, recordedAt: '2026-12-01T10:00:00.1234567Z', speed: null}
+              conflict:
+                summary: Different speed at the same instant returns 409
+                value: {latitude: 0, longitude: 0, recordedAt: '2026-12-01T10:00:00.1234567Z', speed: 0}
+      responses:
+        '201':
+          description: New measurement stored. No body.
+        '200':
+          description: Identical retry. No new row or response body.
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '404':
+          $ref: '#/components/responses/Unavailable'
+        '409':
+          description: Conflicting coordinates or speed at the same tracker timestamp.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+              example: {title: Conflicting measurement, status: 409}
+        '500':
+          $ref: '#/components/responses/Unexpected'
+    get:
+      tags: [Tracking]
+      operationId: getTrackerPositions
+      summary: Read a chronological page of tracker history
+      description: |
+        Require from < to and a duration of at most 168 hours. Filter on
+        recordedAt in [from, to). Sort ascending by recordedAt then internal
+        ID. The last item across all pages is the latest fix in this range.
+        Follow nextCursor with unchanged tracker and bounds until null.
+        A refresh starts without a cursor and includes newly arrived fixes.
+        Reject malformed or mismatched cursors and invalid ranges with 400.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Inclusive UTC start.
+          schema:
+            $ref: '#/components/schemas/UtcInstant'
+          example: '2026-12-01T00:00:00Z'
+        - name: to
+          in: query
+          required: true
+          description: Exclusive UTC end.
+          schema:
+            $ref: '#/components/schemas/UtcInstant'
+          example: '2026-12-02T00:00:00Z'
+        - name: limit
+          in: query
+          description: Maximum measurements per page.
+          schema: {type: integer, minimum: 1, maximum: 5000, default: 5000}
+        - name: cursor
+          in: query
+          description: Opaque continuation token bound to the tracker and time range. Omit for the first page.
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: A page of fixes for a known tracker, including empty results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PositionPage'
+              examples:
+                route:
+                  value:
+                    positions:
+                      - {latitude: 0, longitude: 0, recordedAt: '2026-12-01T10:00:00.1234567Z'}
+                      - {latitude: 0.001, longitude: 0.002, recordedAt: '2026-12-01T10:01:00Z'}
+                    hasRecordedPositions: true
+                    nextCursor: null
+                firstPage:
+                  value:
+                    positions:
+                      - {latitude: 0, longitude: 0, recordedAt: '2026-12-01T10:00:00.1234567Z'}
+                    hasRecordedPositions: true
+                    nextCursor: synthetic-token
+                emptyRange:
+                  value: {positions: [], hasRecordedPositions: true, nextCursor: null}
+                neverReported:
+                  value: {positions: [], hasRecordedPositions: false, nextCursor: null}
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '404':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+components:
+  schemas:
+    UtcInstant:
+      type: string
+      format: date-time
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,7})?Z$'
+      description: UTC timestamp with Z suffix and up to seven fractional digits.
+    Latitude:
+      type: number
+      format: double
+      description: WGS84 latitude in degrees.
+      minimum: -90
+      maximum: 90
+    Longitude:
+      type: number
+      format: double
+      description: WGS84 longitude in degrees.
+      minimum: -180
+      maximum: 180
+    CreatePosition:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude, recordedAt]
+      properties:
+        latitude:
+          $ref: '#/components/schemas/Latitude'
+        longitude:
+          $ref: '#/components/schemas/Longitude'
+        recordedAt:
+          $ref: '#/components/schemas/UtcInstant'
+        speed:
+          description: Device speed in metres per second. Zero means stationary.
+          type: number
+          format: double
+          minimum: 0
+          nullable: true
+    Position:
+      type: object
+      required: [latitude, longitude, recordedAt]
+      properties:
+        latitude:
+          $ref: '#/components/schemas/Latitude'
+        longitude:
+          $ref: '#/components/schemas/Longitude'
+        recordedAt:
+          $ref: '#/components/schemas/UtcInstant'
+    PositionPage:
+      type: object
+      required: [positions, hasRecordedPositions, nextCursor]
+      properties:
+        positions:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/Position'
+        hasRecordedPositions:
+          type: boolean
+          description: True if this tracker has any history, even outside the requested range.
+        nextCursor:
+          type: string
+          minLength: 1
+          nullable: true
+          description: Opaque cursor after the last returned key, null on final or empty pages.
+    ProblemDetails:
+      type: object
+      required: [title, status]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer, minimum: 400, maximum: 599}
+        detail: {type: string}
+        instance: {type: string}
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
+  responses:
+    InvalidInput:
+      description: Invalid measurement, time range, limit or cursor.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example:
+            title: Validation failed
+            status: 400
+            errors:
+              trackerId: [Invalid tracker identifier.]
+    Unavailable:
+      description: Unknown tracker or outside the configured access scope.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example: {title: Tracker unavailable, status: 404}
+    Unexpected:
+      description: Unexpected server failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example: {title: Unexpected server error, status: 500}
