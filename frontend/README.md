@@ -12,6 +12,24 @@ npm start
 Open http://localhost:4200/ to see the centered “Welcome to DogFinder!”
 heading. The landing page works without an API or database.
 
+## Local tracker history API
+
+Start SQL Server, apply migrations, load synthetic trackers and run the
+Development API using the [backend setup](../backend/README.md).
+Set `LocalOwner__OwnerId=local-owner-1` in the backend shell to read the
+synthetic tracker `TRK-001`. In a separate shell, run `npm ci` and `npm start`
+from this directory. The Angular development server proxies `/api/**` to
+the loopback API on port 5255. Keep both servers local and use synthetic data.
+
+The generated client uses a same-origin base URL. Provide `TrackerHistory`
+at the consuming feature's route or component. Call `load(trackerId, range)`
+and read its `state` signal. The default range is the last 24 hours. Custom
+ranges accept Date values representing the chosen instants. `retry()`
+restarts a failed read from page one with the original UTC bounds. Coordinates
+are published only after all pages arrive, in server order, with measurement
+timestamps preserved as UTC strings. The landing page can run independently
+of these services.
+
 ## Validation
 
 ```sh
