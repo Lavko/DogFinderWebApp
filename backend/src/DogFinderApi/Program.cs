@@ -1,5 +1,6 @@
 using DogFinderApi.Tracking.CreatePosition;
 using DogFinderApi.Data;
+using DogFinderApi.Tracking.GetPositions;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +15,11 @@ builder.Services.AddDbContext<DogFinderDbContext>((services, options) =>
     options.UseSqlServer(connection);
 });
 
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddDataProtection();
+}
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -27,6 +33,7 @@ if (app.Environment.IsDevelopment())
 
     app.Logger.LogInformation("DogFinder database connection verified.");
     app.MapCreatePosition();
+    app.MapGetPositions();
 }
 
 await app.RunAsync();
