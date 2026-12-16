@@ -19,7 +19,9 @@ Development API using the [backend setup](../backend/README.md).
 Set `LocalOwner__OwnerId=local-owner-1` in the backend shell to read the
 synthetic tracker `TRK-001`. In a separate shell, run `npm ci` and `npm start`
 from this directory. The Angular development server proxies `/api/**` to
-the loopback API on port 5255. Keep both servers local and use synthetic data.
+the loopback API on port 5255. The proxy forwards GET and HEAD only.
+Other methods receive a local 404. Use the backend URL directly for synthetic
+device submissions. Keep both servers local and use synthetic data.
 
 The generated client uses a same-origin base URL. Provide `TrackerHistory`
 at the consuming feature's route or component. Call `load(trackerId, range)`
@@ -40,7 +42,9 @@ npm run build
 ```
 
 ESLint checks TypeScript and Angular templates. The Angular test builder runs
-Vitest with jsdom. Use `npm test` for watch mode. The production build writes
+Vitest with jsdom. The CI command also starts Angular and a disposable
+loopback HTTP stub to verify the proxy policy. Run `npm run test:proxy`
+to run that check by itself. Use `npm test` for watch mode. The production build writes
 static files to `dist/DogFinderApp/browser/`.
 
 ## Landing page browser tests
