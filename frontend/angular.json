@@ -38,7 +38,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "buildTarget": "DogFinderApp:build:development"
+            "buildTarget": "DogFinderApp:build:development",
+            "proxyConfig": "proxy.conf.json"
           },
           "configurations": {
             "local": {
