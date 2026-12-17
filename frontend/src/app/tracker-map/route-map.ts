@@ -56,13 +56,26 @@ export class RouteMap {
       const color = getComputedStyle(element).getPropertyValue('--route-color').trim();
       const last = coordinates.length - 1;
 
+      const start = coordinates[0];
+      const end = coordinates[last];
+      const sharedEndpoint = last > 0 && start[0] === end[0] && start[1] === end[1];
+
       if (last > 0) {
         polyline(coordinates, { color, weight: 4, className: 'recorded-route' }).addTo(map);
-        circleMarker(coordinates[0], { color, radius: 6, className: 'route-start' })
+      }
+      if (last > 0 && !sharedEndpoint) {
+        circleMarker(start, { color, radius: 6, className: 'route-start' })
           .bindTooltip('Start').addTo(map);
       }
-      circleMarker(coordinates[last], { color, radius: 8, fillOpacity: 1, className: 'route-latest' })
-        .bindTooltip(last > 0 ? 'End · latest fix' : 'Latest fix').addTo(map);
+      const latestMarker = circleMarker(end, { color, radius: 8, fillOpacity: 1, className: 'route-latest' });
+      if (sharedEndpoint) {
+        latestMarker.bindTooltip('Start and end · latest fix', {
+          permanent: true, direction: 'top', offset: [0, -8],
+        });
+      } else {
+        latestMarker.bindTooltip(last > 0 ? 'End · latest fix' : 'Latest fix');
+      }
+      latestMarker.addTo(map);
 
       const fit = () => map.fitBounds(latLngBounds(coordinates), { padding: [24, 24], maxZoom: 16, animate: false });
       fit();

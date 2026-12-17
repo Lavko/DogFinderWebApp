@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -8,6 +7,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { HistoryRange } from '../tracker-history/history-range';
 import { TrackerHistory } from '../tracker-history/tracker-history';
+import { MeasurementTimePipe } from './measurement-time.pipe';
 import { RouteMap } from './route-map';
 
 type RangeChoice = Extract<HistoryRange, string> | 'custom';
@@ -15,7 +15,7 @@ type RangeChoice = Extract<HistoryRange, string> | 'custom';
 @Component({
   selector: 'app-tracker-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, RouterLink, ButtonModule, InputTextModule, SelectModule, RouteMap],
+  imports: [MeasurementTimePipe, FormsModule, RouterLink, ButtonModule, InputTextModule, SelectModule, RouteMap],
   providers: [TrackerHistory],
   templateUrl: './tracker-map.html',
   styleUrl: './tracker-map.css',

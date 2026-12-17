@@ -41,7 +41,7 @@
           <h2 id="times-title">Measurements</h2>
           @if (latest(); as point) {
             <p class="latest-label">Latest fix in this range</p>
-            <time class="latest" [attr.datetime]="point.recordedAtUtc">{{ point.recordedAtUtc | date:'medium' }}</time>
+            <time class="latest" [attr.datetime]="point.recordedAtUtc">{{ point.recordedAtUtc | measurementTime }}</time>
           }
           <p>{{ current.points.length }} {{ current.points.length === 1 ? 'measurement' : 'measurements' }} · Local time</p>
 
@@ -51,7 +51,7 @@
               <ol>
                 @for (point of current.points; track point.recordedAtUtc) {
                   <li>
-                    <time [attr.datetime]="point.recordedAtUtc">{{ point.recordedAtUtc | date:'medium' }}</time>
+                    <time [attr.datetime]="point.recordedAtUtc">{{ point.recordedAtUtc | measurementTime }}</time>
                     @if ($last) { <span> · Latest</span> }
                     @else if ($first) { <span> · Start</span> }
                   </li>

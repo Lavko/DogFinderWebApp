@@ -48,7 +48,7 @@ test('opens the map by keyboard and shows the fitted route with local times', as
   expect(tileHeaders['cache-control']).toBeUndefined();
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' }))
     .toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
-  await expect(page.getByText('11:15:00 AM', { exact: false })).toBeVisible();
+  await expect(page.getByText('11:15:00.1234567 AM', { exact: false })).toBeVisible();
 
   const summary = page.getByText('Show route timestamps');
   await summary.focus();
@@ -57,7 +57,7 @@ test('opens the map by keyboard and shows the fitted route with local times', as
   await expect(times).toHaveCount(2);
   await expect(times.nth(0)).toHaveAttribute('datetime', first.recordedAt);
   await expect(times.nth(1)).toHaveAttribute('datetime', last.recordedAt);
-  await expect(times.nth(1)).toContainText('11:15:00 AM');
+  await expect(times.nth(1)).toContainText('11:15:00.1234567 AM');
 
   const bounds = await map.boundingBox();
   expect(bounds?.width).toBeGreaterThan(250);
@@ -79,7 +79,7 @@ test('filters by preset and validated local dates and shows a lone marker when t
   await expect(page.getByText('Map tiles are unavailable.', { exact: false })).toBeVisible();
   await expect(page.locator('.route-latest')).toHaveCount(1);
   await expect(page.locator('.route-start, .recorded-route')).toHaveCount(0);
-  await expect(page.getByText('11:15:00 AM', { exact: false })).toBeVisible();
+  await expect(page.getByText('11:15:00.1234567 AM', { exact: false })).toBeVisible();
 
   const combo = page.getByRole('combobox', { name: 'Time range' });
   await combo.focus();
@@ -158,4 +158,32 @@ test('ignores a delayed response and retries the current range', async ({ page }
     releaseFirst();
   }
   await expect(page.locator('time.latest')).toHaveAttribute('datetime', last.recordedAt);
+});
+
+test('shows a shared start and end marker when a route returns to its starting point', async ({ page }) => {
+  const end = { ...first, recordedAt: '2026-01-15T10:30:00Z' };
+  await page.route(api, route => route.fulfill({ json: history([first, last, end]) }));
+  await page.goto(trackerMap);
+
+  const map = page.getByRole('region', { name: 'Recorded route map' });
+  await expect(map.locator('.recorded-route')).toHaveAttribute('d', /M.*L.*L/);
+  await expect(map.getByText('Start and end · latest fix')).toBeVisible();
+  await expect(map.locator('.route-latest')).toHaveCount(1);
+  await expect(map.locator('.route-start')).toHaveCount(0);
+});
+
+test('shows full fractional seconds in local time for measurements in the same second', async ({ page }) => {
+  const next = { ...last, recordedAt: '2026-01-15T10:00:00.1234567Z' };
+  const wholeSecond = { ...first, recordedAt: '2026-01-15T09:59:59Z' };
+  await page.route(api, route => route.fulfill({ json: history([wholeSecond, first, next]) }));
+  await page.goto(trackerMap);
+
+  await expect(page.locator('time.latest')).toContainText('11:00:00.1234567');
+  await page.getByText('Show route timestamps').click();
+  const times = page.getByRole('list').locator('time');
+  await expect(times).toHaveCount(3);
+  await expect(times.nth(0)).toContainText('10:59:59 AM');
+  await expect(times.nth(1)).toContainText('11:00:00.1234566');
+  await expect(times.nth(2)).toContainText('11:00:00.1234567');
+  await expect(times.nth(2)).toHaveAttribute('datetime', next.recordedAt);
 });

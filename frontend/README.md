@@ -37,7 +37,8 @@ of these services.
 Use **Open tracker map** on the landing page to open the route for `TRK-001`.
 The map defaults to the last 24 hours. Custom ranges use local start and end
 times, include the start, exclude the end, and span at most seven days.
-The measurement list remains available when map tiles fail.
+The latest fix and the measurement list show local times with the fractional
+seconds supplied by the device. The list remains available when map tiles fail.
 
 Development builds use the OpenStreetMap tile service for interactive viewing
 with synthetic routes. The browser handles tile caching and sends its normal
