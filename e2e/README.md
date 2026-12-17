@@ -23,10 +23,12 @@ npm test
 npm run test:integrated
 ```
 
-The first command verifies the API-independent landing page. The second runs
+The first command verifies the API-independent landing page. The second checks output directory isolation and runs
 the landing and mock map suites. They need no running backend or database.
 The integrated command runs the four real-stack scenarios on desktop and
 mobile. You can pass Playwright flags, such as `-- --project desktop`.
+The two suites write to sibling directories under `test-results/`.
+The default suite uses `mock/` and the real-stack suite uses `integrated/`.
 
 The runner selects the local Docker Desktop context on macOS and the default
 local socket context elsewhere. Set `DOGFINDER_E2E_DOCKER_CONTEXT` to choose
@@ -56,7 +58,7 @@ with a fixed synthetic clock and the Europe/Warsaw time zone.
 | AC-07 | Empty interval and no history differ. Both an unknown tracker and a tracker assigned to a different owner are unavailable. | Live API/SQL Server |
 | AC-08 | Delayed POST is retained, an identical retry returns 200, and a conflicting retry returns 409. Two cursor pages preserve the original fixes in order. | Live API/SQL Server. Playwright requests a page size of two. |
 | AC-09 | Check keyboard navigation, attribution and no horizontal overflow on desktop and mobile. | Local tile fixture. The mock map suite also injects tile failure. |
-| AC-10 | Device POST flows through SQL Server, GET and Angular to Leaflet geometry and timestamps. | Live API/SQL Server |
+| AC-10 | Device POST flows through SQL Server, GET and Angular to Leaflet vertices, endpoint markers and timestamps. The geometry is compared with the fixture coordinates projected from a rendered tile. | Live API/SQL Server |
 
 The integrated suite submits fixes through POST and gives the second owner
 a separate fixture row in SQL to make the access check meaningful. It verifies

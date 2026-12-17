@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { tilePng, tileUrl } from '../tile-fixture';
+import { expectRouteGeometry } from './geometry';
 import { coordinateSentinels, defaultBounds, fixedNow, first, latest, mapPath, middle, positions, positionsPath, tracker } from './fixtures';
 
 const reads = '**/api/trackers/*/positions?*';
@@ -52,9 +53,7 @@ test('device fixes reach the map through SQL Server and real cursor pages', asyn
   await expect(link).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(mapPath());
-  await expect(map(page).locator('.recorded-route')).toHaveAttribute('d', /M.*L.*L/);
-  await expect(map(page).locator('.route-start')).toHaveCount(1);
-  await expect(map(page).locator('.route-latest')).toHaveCount(1);
+  await expectRouteGeometry(map(page), positions);
   await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible();
   await expect(latestTime(page)).toHaveAttribute('datetime', latest.recordedAt);
   await expect(latestTime(page)).toContainText('11:28:00.1234567 AM');
