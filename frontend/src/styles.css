@@ -6,3 +6,7 @@
 body {
   margin: 0;
 }
+
+:root {
+  --route-color: #145c88;
+}

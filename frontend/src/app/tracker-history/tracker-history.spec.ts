@@ -147,6 +147,17 @@ describe('Tracker history', () => {
     });
   });
 
+  it('clears and cancels a read while the user edits a custom range', () => {
+    history.load('A');
+    expectRead().flush(page([first], 'next'));
+    const next = expectRead('A', 'next');
+    history.clear();
+    expect(next.cancelled).toBe(true);
+    expect(history.state()).toEqual({ kind: 'idle' });
+    history.retry();
+    http.expectNone(() => true);
+  });
+
   it('stops a repeated cursor without exposing a partial route', () => {
     history.load('A');
     expectRead().flush(page([first], 'next'));

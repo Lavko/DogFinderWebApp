@@ -23,7 +23,7 @@ interface Selection extends UtcBounds {
 @Injectable()
 export class TrackerHistory {
   private readonly client = inject(TrackingService);
-  private readonly requests = new Subject<Selection | null>();
+  private readonly requests = new Subject<Selection | null | undefined>();
   private selection: Selection | null = null;
 
   readonly state = toSignal(this.requests.pipe(
@@ -32,13 +32,18 @@ export class TrackerHistory {
         startWith<HistoryState>({ kind: 'loading' }),
         catchError((error: unknown) => of(failureState(error))),
       )
-      : of<HistoryState>({ kind: 'invalid-range' })),
+      : of<HistoryState>({ kind: selection === null ? 'invalid-range' : 'idle' })),
   ), { initialValue: { kind: 'idle' } as HistoryState });
 
   load(trackerId: string, range: HistoryRange = '24h'): void {
     const bounds = resolveBounds(range);
     this.selection = bounds ? { trackerId, ...bounds } : null;
     this.requests.next(this.selection);
+  }
+
+  clear(): void {
+    this.selection = null;
+    this.requests.next(undefined);
   }
 
   retry(): void {

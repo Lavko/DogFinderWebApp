@@ -1,0 +1,84 @@
+<main>
+  <header class="heading">
+    <a class="back" routerLink="/">← Home</a>
+    <div class="title-row">
+      <h1>Route history</h1>
+      <span class="tracker">{{ trackerId() }}</span>
+    </div>
+  </header>
+
+  <section class="panel filters" aria-label="Route filters">
+    <div class="field">
+      <label id="range-label" for="history-range">Time range</label>
+      <p-select inputId="history-range" ariaLabelledBy="range-label" appendTo="body" scrollHeight="19rem" [options]="ranges"
+        optionLabel="label" optionValue="value" [ngModel]="range()" (ngModelChange)="selectRange($event)" />
+    </div>
+
+    @if (range() === 'custom') {
+      <form class="custom" (submit)="applyCustom($event, from.value, to.value)">
+        <div class="field">
+          <label for="range-from">From (local time)</label>
+          <input #from pInputText id="range-from" type="datetime-local" required (input)="editCustom()" />
+        </div>
+        <div class="field">
+          <label for="range-to">To (local time)</label>
+          <input #to pInputText id="range-to" type="datetime-local" required (input)="editCustom()" />
+        </div>
+        <button pButton type="submit">Apply range</button>
+      </form>
+    }
+  </section>
+
+  @if (state(); as current) {
+    @if (current.kind === 'data') {
+      <div class="results">
+        <section class="panel route" aria-labelledby="map-title">
+          <h2 id="map-title">Recorded route</h2>
+          <app-route-map [points]="current.points" />
+        </section>
+
+        <section class="panel times" aria-labelledby="times-title">
+          <h2 id="times-title">Measurements</h2>
+          @if (latest(); as point) {
+            <p class="latest-label">Latest fix in this range</p>
+            <time class="latest" [attr.datetime]="point.recordedAtUtc">{{ point.recordedAtUtc | measurementTime }}</time>
+          }
+          <p>{{ current.points.length }} {{ current.points.length === 1 ? 'measurement' : 'measurements' }} · Local time</p>
+
+          <details #timestamps (toggle)="listOpen.set(timestamps.open)">
+            <summary>Show route timestamps</summary>
+            @if (listOpen()) {
+              <ol>
+                @for (point of current.points; track point.recordedAtUtc) {
+                  <li>
+                    <time [attr.datetime]="point.recordedAtUtc">{{ point.recordedAtUtc | measurementTime }}</time>
+                    @if ($last) { <span> · Latest</span> }
+                    @else if ($first) { <span> · Start</span> }
+                  </li>
+                }
+              </ol>
+            }
+          </details>
+        </section>
+      </div>
+    } @else {
+      <section class="panel status" aria-label="Route status">
+        <p role="status">
+          @switch (current.kind) {
+            @case ('loading') { Loading route history… }
+            @case ('empty-range') { No measurements in this time range. }
+            @case ('no-history') { This tracker has never reported a position. }
+            @case ('unavailable') { This tracker is unavailable. }
+            @case ('access-denied') { You do not have access to this tracker. }
+            @case ('error') { Route history could not be loaded. }
+            @case ('invalid-range') { Enter a valid start and end time no more than 7 days apart. }
+            @default { Choose a start and end time to view a custom range. }
+          }
+        </p>
+        @if (current.kind === 'error') {
+          <button pButton type="button" (click)="retry()">Retry</button>
+        }
+      </section>
+    }
+  }
+</main>

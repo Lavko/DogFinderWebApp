@@ -32,6 +32,21 @@ are published only after all pages arrive, in server order, with measurement
 timestamps preserved as UTC strings. The landing page can run independently
 of these services.
 
+## Tracker map
+
+Use **Open tracker map** on the landing page to open the route for `TRK-001`.
+The map defaults to the last 24 hours. Custom ranges use local start and end
+times, include the start, exclude the end, and span at most seven days.
+The latest fix and the measurement list show local times with the fractional
+seconds supplied by the device. The list remains available when map tiles fail.
+
+Development builds use the OpenStreetMap tile service for interactive viewing
+with synthetic routes. The browser handles tile caching and sends its normal
+origin referrer. See the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+To switch the provider, configure the URL, linked attribution and maximum
+zoom in `src/app/tracker-map/tile-provider.development.ts`. Production builds
+disable external tiles by default.
+
 ## Validation
 
 ```sh
@@ -47,17 +62,18 @@ loopback HTTP stub to verify the proxy policy. Run `npm run test:proxy`
 to run that check by itself. Use `npm test` for watch mode. The production build writes
 static files to `dist/DogFinderApp/browser/`.
 
-## Landing page browser tests
+## Browser tests
 
 After installing frontend dependencies, run the following from `frontend/`.
 Playwright starts the frontend on port 4205 and tests desktop and mobile
-Chromium viewports without a backend.
+Chromium viewports without a backend. The map tests intercept API and tile
+requests and use deterministic fixtures.
 
 ```sh
 cd ../e2e
 npm ci
 npx playwright install chromium --only-shell
-npm test -- landing.spec.ts
+npm test
 ```
 
 ## Local PrimeNG license
