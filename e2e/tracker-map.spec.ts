@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { tilePng, tileUrl as tiles } from './tile-fixture';
 
 const api = '**/api/trackers/*/positions?*';
-const tiles = 'https://tile.openstreetmap.org/**';
 const trackerMap = '/trackers/TRK-001/map';
 const first = { latitude: 52.22, longitude: 21.01, recordedAt: '2026-01-15T10:00:00.1234566Z' };
 const last = { latitude: 52.23, longitude: 21.02, recordedAt: '2026-01-15T10:15:00.1234567Z' };
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=', 'base64');
 const history = (positions = [first, last], hasRecordedPositions = true) => ({
   positions, hasRecordedPositions, nextCursor: null,
 });
@@ -13,7 +12,7 @@ const history = (positions = [first, last], hasRecordedPositions = true) => ({
 test.use({ timezoneId: 'Europe/Warsaw', locale: 'en-US' });
 
 test.beforeEach(async ({ page }) => {
-  await page.route(tiles, route => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.route(tiles, route => route.fulfill({ contentType: 'image/png', body: tilePng }));
 });
 
 async function selectRange(page: Page, name: string) {
@@ -89,7 +88,9 @@ test('filters by preset and validated local dates and shows a lone marker when t
   await expect.poll(() => calls.length).toBe(2);
   let query = new URL(calls[1]).searchParams;
   expect(Date.parse(query.get('to')!) - Date.parse(query.get('from')!)).toBe(300_000);
-  await selectRange(page, 'Custom range');
+  await combo.press('ArrowDown');
+  await combo.press('End');
+  await combo.press('Enter');
 
   const from = page.getByLabel('From (local time)');
   const to = page.getByLabel('To (local time)');
