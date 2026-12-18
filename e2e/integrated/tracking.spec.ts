@@ -19,8 +19,29 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 async function selectRange(page: Page, name: string) {
-  await page.getByRole('combobox', { name: 'Time range' }).click();
-  await page.getByRole('option', { name, exact: true }).click();
+  const combo = page.getByRole('combobox', { name: 'Time range' });
+  const listbox = page.getByRole('listbox', { includeHidden: true });
+  await expect(listbox).toBeHidden();
+  await combo.press('ArrowDown');
+  await expect(combo).toHaveAttribute('aria-expanded', 'true');
+  await expect(listbox).toBeVisible();
+
+  const option = listbox.getByRole('option', { name, exact: true });
+  const position = Number(await option.getAttribute('aria-posinset'));
+  expect(position).toBeGreaterThan(0);
+  const optionId = await option.getAttribute('id');
+  expect(optionId).toBeTruthy();
+
+  // Keyboard navigation avoids clicking an option while the overlay is animating.
+  await combo.press('Home');
+  for (let index = 1; index < position; index++) {
+    await combo.press('ArrowDown');
+  }
+  await expect(combo).toHaveAttribute('aria-activedescendant', optionId!);
+  await combo.press('Enter');
+  await expect(combo).toHaveAttribute('aria-expanded', 'false');
+  await expect(listbox).toBeHidden();
+  await expect(combo).toHaveText(name);
 }
 
 async function applyCustom(page: Page, from: string, to: string) {
@@ -85,12 +106,24 @@ test('presets and custom bounds filter stored fixes and distinguish empty states
   await page.goto(mapPath());
   await expect(latestTime(page)).toHaveAttribute('datetime', latest.recordedAt);
 
-  for (const [label, minutes] of [
-    ['Last 5 minutes', 5], ['Last 15 minutes', 15], ['Last hour', 60],
-    ['Last 4 hours', 240], ['Last 7 days', 10080], ['Last 24 hours', 1440],
+  for (const [label, minutes, expectedCount] of [
+    ['Last 5 minutes', 5, 1], ['Last 15 minutes', 15, 1], ['Last hour', 60, 2],
+    ['Last 4 hours', 240, 3], ['Last 7 days', 10080, 3], ['Last 24 hours', 1440, 3],
   ] as const) {
-    await selectRange(page, label);
+    const requestCount = queries.length;
+    const from = new Date(Date.parse(defaultBounds.to) - minutes * 60_000).toISOString();
+    const [response] = await Promise.all([
+      page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === positionsPath(tracker) && url.searchParams.get('from') === from
+          && url.searchParams.get('to') === defaultBounds.to;
+      }),
+      selectRange(page, label),
+    ]);
+    expect(response.status()).toBe(200);
+    expect(queries).toHaveLength(requestCount + 1);
     await expect(latestTime(page)).toHaveAttribute('datetime', latest.recordedAt);
+    await expect(page.getByText(`${expectedCount} measurement${expectedCount === 1 ? '' : 's'} · Local time`)).toBeVisible();
     const query = queries.at(-1)!;
     expect(query.get('to')).toBe(defaultBounds.to);
     expect(Date.parse(query.get('to')!) - Date.parse(query.get('from')!)).toBe(minutes * 60_000);
@@ -147,8 +180,9 @@ test('a delayed real read cannot replace the retried range after an injected fai
   const gate = new Promise<void>(resolve => { release = resolve; });
   const heldResponse = new Promise<void>(resolve => { received = resolve; });
   const calls: string[] = [];
-  const cancelled = page.waitForEvent('requestfailed', {
-    predicate: request => request.url() === calls[0],
+  const cancelled: string[] = [];
+  page.on('requestfailed', request => {
+    cancelled.push(request.url());
   });
   await page.route(trackerReads, async route => {
     calls.push(route.request().url());
@@ -170,10 +204,15 @@ test('a delayed real read cannot replace the retried range after an injected fai
     await heldResponse;
     await expect(status(page)).toHaveText('Loading route history…');
     await selectRange(page, 'Last 5 minutes');
-    await cancelled;
+    await expect.poll(() => cancelled.includes(calls[0])).toBe(true);
     await expect(status(page)).toHaveText('Route history could not be loaded.');
     await expect(map(page)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Retry' }).click();
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible();
+    // Activate Retry through the keyboard after the range overlay has closed.
+    await retry.focus();
+    await expect(retry).toBeFocused();
+    await retry.press('Enter');
     await expect(latestTime(page)).toHaveAttribute('datetime', latest.recordedAt);
     expect(calls).toHaveLength(3);
     expect(calls[2]).toBe(calls[1]);
