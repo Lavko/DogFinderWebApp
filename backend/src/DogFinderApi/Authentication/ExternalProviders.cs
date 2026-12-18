@@ -69,6 +69,9 @@ internal static class ExternalProviders
         options.Events.OnRemoteFailure = context =>
         {
             context.HandleResponse();
+            context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("DogFinderApi.Authentication.ExternalProviders")
+                .LogWarning("External sign-in failed for {Provider}.", provider);
             context.Response.Redirect("/sign-in?error=provider_failed");
             return Task.CompletedTask;
         };
@@ -101,7 +104,7 @@ internal static class ExternalProviders
                     var existing = await http.AuthenticateAsync(AuthSession.Scheme);
                     if (existing.Succeeded) http.User = existing.Principal!;
                     await http.RequestServices.GetRequiredService<AuthSession>()
-                        .Start(http, result.User!, http.RequestAborted);
+                        .Start(http, result.User!, http.RequestAborted, context.Properties);
                     context.Response.Redirect("/account");
                 }
                 else

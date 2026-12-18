@@ -142,18 +142,29 @@ See [ADR 0001](../docs/adr/0001-backend-architecture.md) for the architecture.
 
 ## Application authentication
 
-The latest migration adds ASP.NET Core Identity accounts, roles, external
+The account migrations add ASP.NET Core Identity accounts, roles, external
 login keys and database-backed session expiry. Existing tracking tables
 remain unchanged. Use the standard `dotnet ef database update` command.
 Reviewed forward and reverse scripts for the new migration are in
 `scripts/review/CreateAccounts.sql` and `scripts/review/UndoCreateAccounts.sql`.
-The reverse migration deletes account, login, role and application session
-data. Use a disposable database when verifying rollback.
+The reverse account migration deletes account, login, role and application session
+data. The subsequent `ExactProviderIdentity` migration uses a binary collation
+and a non-space key suffix to preserve case and trailing spaces in provider
+subjects. It upgrades existing login keys in place. Its reverse migration
+restores the original keys and refuses rollback if identities would collide
+under the previous database collation. Review both directions in
+`scripts/review/ExactProviderIdentity.sql` and
+`scripts/review/UndoExactProviderIdentity.sql`. Use a disposable database
+when verifying rollback.
 
 Run the Angular application and use **Sign in / Account** on the landing
 page. Register with a synthetic email and a 15–128 character password.
 Browser mutations require antiforgery tokens. Sessions expire after eight
-hours and logout invalidates the session in SQL Server. Email confirmation
+hours and logout invalidates the session in SQL Server. Password failures
+atomically update the account lockout counter. Successful provider sign-in
+rotates the previous session captured in protected OIDC state, including Apple's
+cross-site POST. Provider failures produce only fixed diagnostics without
+callback contents. Email confirmation
 and password recovery are outside this release.
 
 Provider sign-in is disabled until the following server settings are supplied
@@ -179,4 +190,6 @@ exported:
 ```sh
 dotnet ef migrations script CreateTracking CreateAccounts --project src/DogFinderApi
 dotnet ef migrations script CreateAccounts CreateTracking --project src/DogFinderApi
+dotnet ef migrations script CreateAccounts ExactProviderIdentity --project src/DogFinderApi
+dotnet ef migrations script ExactProviderIdentity CreateAccounts --project src/DogFinderApi
 ```

@@ -46,6 +46,9 @@ internal static class AuthConfiguration
                 options.Events.OnRedirectToAccessDenied = context =>
                     Results.Problem(statusCode: 403, title: "Access denied").ExecuteAsync(context.HttpContext);
             });
+        // OIDC handler error logs can contain raw provider callback fields and protocol tokens.
+        // The remote failure event emits a fixed diagnostic instead.
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Authentication.OpenIdConnect", LogLevel.None);
         ExternalProviders.AddProviders(authentication, builder.Configuration);
         builder.Services.AddAuthorization();
         builder.Services.Configure<PasswordHasherOptions>(options => options.IterationCount = 210_000);

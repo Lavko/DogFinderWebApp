@@ -19,7 +19,8 @@ public sealed class DogFinderDbContext(DbContextOptions<DogFinderDbContext> opti
         modelBuilder.ApplyConfiguration(new AccountConfiguration());
         modelBuilder.ApplyConfiguration(new SessionConfiguration());
         modelBuilder.Entity<IdentityUserLogin<Guid>>().Property(login => login.LoginProvider).HasMaxLength(32);
-        modelBuilder.Entity<IdentityUserLogin<Guid>>().Property(login => login.ProviderKey).HasMaxLength(255);
+        modelBuilder.Entity<IdentityUserLogin<Guid>>().Property(login => login.ProviderKey)
+            .HasMaxLength(256).UseCollation("Latin1_General_100_BIN2");
         modelBuilder.Entity<IdentityUserToken<Guid>>().Property(token => token.LoginProvider).HasMaxLength(32);
         modelBuilder.Entity<IdentityUserToken<Guid>>().Property(token => token.Name).HasMaxLength(128);
         modelBuilder.Entity<IdentityRole<Guid>>().HasData(new IdentityRole<Guid>

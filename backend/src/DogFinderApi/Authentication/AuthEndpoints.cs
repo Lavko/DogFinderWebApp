@@ -59,7 +59,7 @@ internal static class AuthEndpoints
     {
         var input = await ReadInput(context, antiforgery, cancellationToken);
         if (input is null) return Invalid();
-        var user = await accounts.Login(input);
+        var user = await accounts.Login(input, cancellationToken);
         return user is null ? Results.Problem(statusCode: 401, title: "Invalid credentials")
             : Results.Ok(await sessions.Start(context, user, cancellationToken));
     }
@@ -80,13 +80,15 @@ internal static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> StartProvider(string provider, IAuthenticationSchemeProvider schemes)
+    private static async Task<IResult> StartProvider(string provider, HttpContext context, IAuthenticationSchemeProvider schemes)
     {
         if (provider is not (ExternalProviders.Google or ExternalProviders.Apple))
             return Results.Problem(statusCode: 404, title: "Provider unavailable");
         if (await schemes.GetSchemeAsync(provider) is null)
             return Results.Redirect("/sign-in?error=provider_unavailable");
-        return Results.Challenge(new AuthenticationProperties { RedirectUri = "/account" }, [provider]);
+        var properties = new AuthenticationProperties { RedirectUri = "/account" };
+        AuthSession.CapturePrevious(context.User, properties);
+        return Results.Challenge(properties, [provider]);
     }
 
     private static async Task<Credentials?> ReadInput(HttpContext context, IAntiforgery antiforgery,

@@ -14,19 +14,39 @@ internal sealed class AuthSession(DogFinderDbContext db, UserManager<Application
     internal const string Scheme = "DogFinder";
     internal const string Cookie = "DogFinder.Session";
     internal const string SessionClaim = "dogfinder_session";
+    private const string PreviousUser = "dogfinder_previous_user";
+    private const string PreviousSession = "dogfinder_previous_session";
     internal static readonly TimeSpan Lifetime = TimeSpan.FromHours(8);
 
-    internal async Task<SessionDto> Start(HttpContext context, ApplicationUser user, CancellationToken cancellationToken)
+    internal static void CapturePrevious(ClaimsPrincipal principal, AuthenticationProperties properties)
+    {
+        if (!TryIds(principal, out var userId, out var sessionId)) return;
+        properties.Items[PreviousUser] = userId.ToString();
+        properties.Items[PreviousSession] = sessionId.ToString();
+    }
+
+    internal async Task<SessionDto> Start(HttpContext context, ApplicationUser user, CancellationToken cancellationToken,
+        AuthenticationProperties? providerState = null)
     {
         var roles = await users.GetRolesAsync(user);
         var role = roles.Contains("Admin") ? "Admin" : "User";
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await Remove(context.User, cancellationToken);
+        // The application cookie is absent on Apple's cross-site POST. The verified OIDC
+        // state carries the prior session from the same-origin start request.
+        if (providerState is not null &&
+            providerState.Items.TryGetValue(PreviousUser, out var previousUser) &&
+            providerState.Items.TryGetValue(PreviousSession, out var previousSession) &&
+            Guid.TryParse(previousUser, out var previousUserId) &&
+            Guid.TryParse(previousSession, out var previousSessionId))
+            await Remove(previousUserId, previousSessionId, cancellationToken);
         var session = new ApplicationSession
         {
             Id = Guid.NewGuid(), UserId = user.Id, ExpiresAt = clock.GetUtcNow().Add(Lifetime)
         };
         db.Sessions.Add(session);
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         await context.SignInAsync(Scheme, Principal(user, session.Id, role), new AuthenticationProperties
         {
             IssuedUtc = clock.GetUtcNow(),
@@ -76,7 +96,12 @@ internal sealed class AuthSession(DogFinderDbContext db, UserManager<Application
     private async Task Remove(ClaimsPrincipal? principal, CancellationToken cancellationToken)
     {
         if (TryIds(principal, out var userId, out var sessionId))
-            await db.Sessions.Where(s => s.Id == sessionId && s.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+            await Remove(userId, sessionId, cancellationToken);
+    }
+
+    private Task<int> Remove(Guid userId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        return db.Sessions.Where(s => s.Id == sessionId && s.UserId == userId).ExecuteDeleteAsync(cancellationToken);
     }
 
     private static bool TryIds(ClaimsPrincipal? principal, out Guid userId, out Guid sessionId)

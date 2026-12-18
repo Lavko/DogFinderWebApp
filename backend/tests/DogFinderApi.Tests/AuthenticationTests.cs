@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
@@ -8,13 +9,16 @@ using DogFinderApi.Authentication;
 using DogFinderApi.Tracking;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -27,6 +31,7 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
     private const string Email = "local@example.test";
     private readonly string _database = $"Accounts_{Guid.NewGuid():N}";
     private readonly WebApplicationFactory<Program> _factory = new();
+    private readonly CapturedLogs _logs = new();
     private readonly FakeProvider _google = new("google", "https://accounts.google.com");
     private readonly FakeProvider _apple = new("apple", "https://appleid.apple.com");
 
@@ -49,6 +54,7 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
         var api = _factory.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development").UseSetting("ConnectionStrings:DogFinder", db.Database.GetConnectionString());
+            builder.ConfigureLogging(logging => logging.AddProvider(_logs));
             if (!providers) return;
             builder.UseSetting("Authentication:Google:ClientId", _google.ClientId)
                 .UseSetting("Authentication:Google:ClientSecret", "synthetic-client-secret")
@@ -209,6 +215,149 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
         Assert.Equal(1, await db.Sessions.CountAsync());
     }
 
+
+    [Theory]
+    [InlineData("google")]
+    [InlineData("apple")]
+    public async Task ProviderSubjectsAreExactIncludingCaseAndTrailingSpaces(string name)
+    {
+        var provider = name == "google" ? _google : _apple;
+        var subjects = new[] { "Synthetic-Subject", "synthetic-subject", "synthetic-subject ", new string('x', 255) };
+        var ids = new HashSet<Guid>();
+
+        for (var index = 0; index < subjects.Length; index++)
+        {
+            var email = $"subject-{index}@example.test";
+            using var browser = Client(true);
+            Assert.Equal("/account", await provider.SignIn(browser, subjects[index], email, true));
+            var session = await browser.Session();
+            Assert.Equal(email, session.GetProperty("email").GetString());
+            var id = session.GetProperty("id").GetGuid();
+            Assert.True(ids.Add(id));
+
+            using var repeat = Client(true);
+            Assert.Equal("/account", await provider.SignIn(repeat, subjects[index], null, false));
+            Assert.Equal(id, (await repeat.Session()).GetProperty("id").GetGuid());
+        }
+
+        await using var db = server.CreateContext(_database);
+        Assert.Equal(subjects.Length, await db.UserLogins.CountAsync());
+        Assert.Equal(subjects.Length, await db.Users.CountAsync());
+
+        var rollback = await Assert.ThrowsAsync<SqlException>(() => db.GetService<IMigrator>().MigrateAsync("CreateAccounts"));
+        Assert.Equal(51001, rollback.Number);
+        Assert.Equal(subjects.Length, await db.UserLogins.CountAsync());
+        Assert.Contains(await db.Database.GetAppliedMigrationsAsync(), migration => migration.EndsWith("_ExactProviderIdentity"));
+    }
+
+    [Fact]
+    public async Task ExactProviderMigrationPreservesLegacySubjectAndCanRollBackWithoutDataLoss()
+    {
+        const string subject = "Legacy-Subject ";
+        using var browser = Client();
+        Assert.Equal(HttpStatusCode.Created, (await browser.Post("/api/auth/register", new { email = Email, password = Password })).StatusCode);
+        var id = (await browser.Session()).GetProperty("id").GetGuid();
+
+        await using var db = server.CreateContext(_database);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("CreateAccounts");
+        db.UserLogins.Add(new IdentityUserLogin<Guid>
+        {
+            LoginProvider = "google", ProviderKey = subject, ProviderDisplayName = "Google", UserId = id
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync();
+        Assert.Equal(subject + "|", (await db.UserLogins.AsNoTracking().SingleAsync()).ProviderKey);
+        using var provider = Client(true);
+        Assert.Equal("/account", await _google.SignIn(provider, subject, null, false));
+        Assert.Equal(id, (await provider.Session()).GetProperty("id").GetGuid());
+
+        await migrator.MigrateAsync("CreateAccounts");
+        var restored = await db.UserLogins.AsNoTracking().SingleAsync();
+        Assert.Equal(subject, restored.ProviderKey);
+        Assert.Equal(id, restored.UserId);
+        await migrator.MigrateAsync();
+    }
+
+    [Fact]
+    public async Task ConcurrentFailedPasswordsTriggerLockoutAndExpiryRestoresAccess()
+    {
+        using var browser = Client();
+        Assert.Equal(HttpStatusCode.Created, (await browser.Post("/api/auth/register", new { email = Email, password = Password })).StatusCode);
+        using var attacker = Client();
+        Assert.Equal(HttpStatusCode.NoContent, (await attacker.Http.GetAsync("/api/auth/csrf")).StatusCode);
+        var token = attacker.Cookies.GetCookies(AuthClient.Origin)["XSRF-TOKEN"]!.Value;
+        var requests = Enumerable.Range(0, 12).Select(_ => new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new { email = Email, password = "incorrect passphrase" })
+        }).ToArray();
+        foreach (var request in requests) request.Headers.Add("X-XSRF-TOKEN", token);
+        var responses = await Task.WhenAll(requests.Select(request => attacker.Http.SendAsync(request)));
+        foreach (var response in responses)
+        {
+            await AssertProblem(response, 401);
+            response.Dispose();
+        }
+        foreach (var request in requests) request.Dispose();
+
+        await using var db = server.CreateContext(_database);
+        var account = await db.Users.AsNoTracking().SingleAsync();
+        Assert.True(account.LockoutEnd > DateTimeOffset.UtcNow);
+        Assert.Equal(0, account.AccessFailedCount);
+        await AssertProblem(await attacker.Post("/api/auth/login", new { email = Email, password = Password }), 401);
+        await AssertProblem(await attacker.Http.GetAsync("/api/auth/session"), 401);
+
+        await db.Users.ExecuteUpdateAsync(set => set.SetProperty(user => user.LockoutEnd, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        await AssertProblem(await attacker.Post("/api/auth/login", new { email = Email, password = "incorrect passphrase" }), 401);
+        Assert.Equal(1, (await db.Users.AsNoTracking().SingleAsync()).AccessFailedCount);
+        Assert.Equal(HttpStatusCode.OK, (await attacker.Post("/api/auth/login", new { email = Email, password = Password })).StatusCode);
+        Assert.Equal(0, (await db.Users.AsNoTracking().SingleAsync()).AccessFailedCount);
+    }
+
+    [Theory]
+    [InlineData("google")]
+    [InlineData("apple")]
+    public async Task SuccessfulProviderSignInRotatesPreviousSessionButFailedCallbackDoesNot(string name)
+    {
+        var provider = name == "google" ? _google : _apple;
+        using var browser = Client(true);
+        Assert.Equal(HttpStatusCode.Created, (await browser.Post("/api/auth/register", new { email = Email, password = Password })).StatusCode);
+        var cookie = browser.Cookies.GetCookies(AuthClient.Origin)["DogFinder.Session"]!;
+        using var replay = Client();
+        replay.Cookies.Add(AuthClient.Origin, new Cookie(cookie.Name, cookie.Value, "/") { Secure = true });
+        Assert.Equal(Email, (await replay.Session()).GetProperty("email").GetString());
+
+        using var otherSession = Client();
+        Assert.Equal(HttpStatusCode.OK, (await otherSession.Post("/api/auth/login", new { email = Email, password = Password })).StatusCode);
+        Assert.Contains("/sign-in?error=", await provider.SignIn(browser, "new-subject", "other@example.test", true, tamperState: true));
+        Assert.Equal(Email, (await replay.Session()).GetProperty("email").GetString());
+
+        Assert.Equal("/account", await provider.SignIn(browser, "new-subject", "other@example.test", true));
+        Assert.Equal("other@example.test", (await browser.Session()).GetProperty("email").GetString());
+        await AssertProblem(await replay.Http.GetAsync("/api/auth/session"), 401);
+        Assert.Equal(Email, (await otherSession.Session()).GetProperty("email").GetString());
+    }
+
+    [Theory]
+    [InlineData("google")]
+    [InlineData("apple")]
+    public async Task ProviderFailureLogsOnlySafeDiagnostic(string name)
+    {
+        const string privateError = "synthetic-private-error-47";
+        const string privateDescription = "synthetic-private-description-47";
+        const string privateUri = "https://example.test/synthetic-private-uri-47";
+        var provider = name == "google" ? _google : _apple;
+        using var browser = Client(true);
+        Assert.Equal("/sign-in?error=provider_failed", await provider.SignIn(browser, "unused", null, false,
+            error: privateError, errorDescription: privateDescription, errorUri: privateUri));
+        await AssertProblem(await browser.Http.GetAsync("/api/auth/session"), 401);
+        Assert.Contains($"External sign-in failed for {name}.", _logs.Messages);
+        Assert.DoesNotContain(_logs.Messages, message =>
+            message.Contains(privateError) || message.Contains(privateDescription) || message.Contains(privateUri));
+    }
+
     private static async Task<JsonElement> ReadSession(HttpResponseMessage response)
     {
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
@@ -260,11 +409,34 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
         {
             var uri = request.RequestUri!;
             var cookie = cookies.GetCookieHeader(uri);
+            // CookieContainer does not enforce SameSite. Apple's real cross-site POST omits Lax session cookies.
+            if (request.Method == HttpMethod.Post && uri.AbsolutePath == "/api/auth/apple/callback")
+                cookie = string.Join("; ", cookie.Split("; ").Where(item => !item.StartsWith("DogFinder.Session=")));
             if (cookie.Length > 0) request.Headers.TryAddWithoutValidation("Cookie", cookie);
             var response = await base.SendAsync(request, cancellationToken);
             if (response.Headers.TryGetValues("Set-Cookie", out var headers))
                 foreach (var header in headers) cookies.SetCookies(uri, header);
             return response;
+        }
+    }
+
+    private sealed class CapturedLogs : ILoggerProvider
+    {
+        internal ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new CapturedLogger(Messages);
+        public void Dispose() { }
+
+        private sealed class CapturedLogger(ConcurrentQueue<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                messages.Enqueue(formatter(state, exception));
+                if (exception is not null) messages.Enqueue(exception.ToString());
+            }
         }
     }
 
@@ -293,7 +465,8 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
         }
 
         internal async Task<string> SignIn(AuthClient client, string subject, string? email, bool verified,
-            string? error = null, bool tamperState = false, bool invalidAudience = false, bool invalidNonce = false, bool invalidSignature = false)
+            string? error = null, bool tamperState = false, bool invalidAudience = false, bool invalidNonce = false, bool invalidSignature = false,
+            string? errorDescription = null, string? errorUri = null)
         {
             _subject = subject;
             _email = email;
@@ -313,7 +486,12 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
                 ["state"] = tamperState ? "invalid" : values["state"].ToString()
             };
             if (error is null) callback["code"] = "synthetic-code";
-            else callback["error"] = error;
+            else
+            {
+                callback["error"] = error;
+                if (errorDescription is not null) callback["error_description"] = errorDescription;
+                if (errorUri is not null) callback["error_uri"] = errorUri;
+            }
             var url = $"/api/auth/{provider}/callback";
             using var response = provider == "apple"
                 ? await client.Http.PostAsync(url, new FormUrlEncodedContent(callback))
