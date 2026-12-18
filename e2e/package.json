@@ -1,6 +1,11 @@
 {
   "name": "dog-finder-e2e",
   "private": true,
-  "scripts": { "test": "playwright test" },
-  "devDependencies": { "@playwright/test": "1.66.0" }
+  "scripts": {
+    "test": "node --test verify-output-dirs.mjs && playwright test",
+    "test:integrated": "bash run-integrated.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
 }
