@@ -1,0 +1,66 @@
+<main>
+  <a routerLink="/" class="home">← Home</a>
+  <section class="panel" aria-labelledby="account-title">
+    @if (mode === 'account') {
+      <h1 id="account-title">Your account</h1>
+    } @else if (mode === 'register') {
+      <h1 id="account-title">Create account</h1>
+    } @else {
+      <h1 id="account-title">Sign in</h1>
+    }
+
+    @if (state(); as current) {
+      @if (current.kind === 'loading') {
+        <p role="status">Working…</p>
+      }
+      @if (mode === 'account') {
+        @if (current.kind === 'authenticated') {
+          <p>Signed in as <strong>{{ current.session.email }}</strong></p>
+          @if (!current.session.emailConfirmed) {
+            <p>Your email address is unconfirmed.</p>
+          }
+          <button pButton type="button" (click)="logout()">Sign out</button>
+        } @else if (current.kind === 'anonymous') {
+          <p>You are not signed in.</p>
+          <a pButton routerLink="/sign-in">Sign in</a>
+          <a routerLink="/register" class="secondary">Create account</a>
+        } @else if (current.kind === 'error') {
+          <p role="alert">{{ current.message }}</p>
+          <button pButton type="button" (click)="refresh()">Retry</button>
+        }
+      } @else {
+        @if (providerError) {
+          <p role="alert">{{ providerError }}</p>
+        }
+        @if (current.kind === 'error') {
+          <p role="alert">{{ current.message }}</p>
+        }
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <label for="email">Email address</label>
+          <input pInputText id="email" type="email" autocomplete="email" formControlName="email" />
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <small role="alert">Enter a valid email address.</small>
+          }
+          <label for="password">Password</label>
+          <input pInputText id="password" type="password" [attr.autocomplete]="mode === 'register' ? 'new-password' : 'current-password'"
+            formControlName="password" />
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <small role="alert">Enter a password between 15 and 128 characters.</small>
+          }
+          <button pButton type="submit" [disabled]="current.kind === 'loading'">
+            {{ mode === 'register' ? 'Create account' : 'Sign in' }}
+          </button>
+        </form>
+        <div class="providers">
+          <a pButton severity="secondary" href="/api/auth/google/start">Sign in with Google</a>
+          <a pButton severity="secondary" href="/api/auth/apple/start">Sign in with Apple</a>
+        </div>
+        @if (mode === 'register') {
+          <p>Already have an account? <a routerLink="/sign-in">Sign in</a></p>
+        } @else {
+          <p>New to DogFinder? <a routerLink="/register">Create account</a></p>
+        }
+      }
+    }
+  </section>
+</main>

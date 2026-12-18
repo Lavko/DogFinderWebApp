@@ -10,7 +10,10 @@ import { ButtonModule } from 'primeng/button';
     <main>
       <div class="welcome">
         <h1>Welcome to DogFinder!</h1>
-        <a pButton [routerLink]="['/trackers', trackerId, 'map']">Open tracker map</a>
+        <div class="actions">
+          <a pButton [routerLink]="['/trackers', trackerId, 'map']">Open tracker map</a>
+          <a pButton routerLink="/account" severity="secondary">Sign in / Account</a>
+        </div>
       </div>
     </main>
   `,
@@ -29,11 +32,18 @@ import { ButtonModule } from 'primeng/button';
       position: relative;
     }
 
-    a {
+    .actions {
       position: absolute;
       inset-block-start: calc(100% + 1.25rem);
-      white-space: nowrap;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: .75rem;
+      width: 100%;
+      max-width: 24rem;
     }
+
+    a { white-space: nowrap; }
 
     h1 {
       margin: 0;

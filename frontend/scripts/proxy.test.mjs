@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 
-test('the Angular API proxy forwards reads and blocks writes', { timeout: 45_000 }, async t => {
+test('the Angular API proxy forwards reads and explicitly allowed account POSTs only', { timeout: 45_000 }, async t => {
   const calls = [];
   const backend = createServer((request, response) => {
     calls.push({ method: request.method, url: request.url });
@@ -58,5 +58,19 @@ test('the Angular API proxy forwards reads and blocks writes', { timeout: 45_000
     assert.equal(blocked.status, 404, method);
     await blocked.text();
   }
-  assert.deepEqual(calls, [{ method: 'GET', url: path }, { method: 'HEAD', url: path }]);
+  const authPaths = ['/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/apple/callback'];
+  for (const authPath of authPaths) {
+    const allowed = await fetch(new URL(authPath, baseUrl), { method: 'POST', signal: t.signal });
+    assert.equal(allowed.status, 200);
+    await allowed.text();
+  }
+  for (const authPath of ['/api/auth/other', '/api/auth/session']) {
+    const blocked = await fetch(new URL(authPath, baseUrl), { method: 'POST', signal: t.signal });
+    assert.equal(blocked.status, 404);
+    await blocked.text();
+  }
+  assert.deepEqual(calls, [
+    { method: 'GET', url: path }, { method: 'HEAD', url: path },
+    ...authPaths.map(url => ({ method: 'POST', url })),
+  ]);
 });

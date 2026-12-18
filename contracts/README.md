@@ -1,7 +1,7 @@
 # Tracking contract
 
-Edit [openapi.yaml](openapi.yaml) first. It defines both operations for
-Story #6. This change contains no running tracking endpoints.
+Edit [openapi.yaml](openapi.yaml) first. It defines the tracking operations
+from Story #6 and account authentication for Story #21.
 
 ## Regenerate and verify
 
@@ -52,3 +52,12 @@ identity and owner access on the backend.
 | #8 | Test [from, to), the seven-day limit, cursor binding, order, scope and both empty states. |
 | #9 | Use the generated read operation and retain an unchanged range throughout pagination. |
 | #16 | Verify the integrated flow against the real API and isolated SQL Server. |
+
+## Authentication contract
+
+Registration, login, logout and session operations are consumed through the
+generated AuthenticationService. Browser POSTs obtain the antiforgery token
+from the CSRF endpoint first. Provider start and callback operations are
+browser redirects. Do not fetch provider start using the generated AJAX method.
+The API returns only a session summary and sets the HttpOnly cookie. See
+[ADR 0002](../docs/adr/0002-authentication-and-tracker-access.md).
