@@ -19,7 +19,8 @@ Development API using the [backend setup](../backend/README.md).
 Set `LocalOwner__OwnerId=local-owner-1` in the backend shell to read the
 synthetic tracker `TRK-001`. In a separate shell, run `npm ci` and `npm start`
 from this directory. The Angular development server proxies `/api/**` to
-the loopback API on port 5255. The proxy forwards GET and HEAD only.
+the loopback API on port 5255. Tracking requests through the proxy are read-only.
+Authentication permits only the explicitly listed POST paths below.
 Other methods receive a local 404. Use the backend URL directly for synthetic
 device submissions. Keep both servers local and use synthetic data.
 
@@ -91,3 +92,16 @@ server can read the key. Never publish its output or commit the file.
 The default start, tests and production build do not require this file.
 Without a key, PrimeUI may display a license warning. Configure deployment
 licensing separately before publishing the application.
+
+## Sign in and account
+
+Open **Sign in / Account** from the landing page. The account screens use the
+generated authentication service and keep session state in memory. Refreshing
+the account page checks the server session. The development proxy permits
+only the authentication POSTs (registration, login, logout and Apple callback)
+in addition to GET and HEAD. Browser device writes remain blocked.
+
+Google and Apple links use full-page navigation to the server's OIDC start
+endpoint. Redirects and secrets are managed on the backend. See the backend
+authentication instructions for provider setup. Tracking access is still
+limited to the local synthetic fixture until the assignment implementation.

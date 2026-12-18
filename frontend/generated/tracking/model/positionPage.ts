@@ -1,5 +1,5 @@
 /**
- * DogFinder Tracking API
+ * DogFinder API
  *
  *
  *

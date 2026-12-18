@@ -139,3 +139,44 @@ dotnet test
 ```
 
 See [ADR 0001](../docs/adr/0001-backend-architecture.md) for the architecture.
+
+## Application authentication
+
+The latest migration adds ASP.NET Core Identity accounts, roles, external
+login keys and database-backed session expiry. Existing tracking tables
+remain unchanged. Use the standard `dotnet ef database update` command.
+Reviewed forward and reverse scripts for the new migration are in
+`scripts/review/CreateAccounts.sql` and `scripts/review/UndoCreateAccounts.sql`.
+The reverse migration deletes account, login, role and application session
+data. Use a disposable database when verifying rollback.
+
+Run the Angular application and use **Sign in / Account** on the landing
+page. Register with a synthetic email and a 15–128 character password.
+Browser mutations require antiforgery tokens. Sessions expire after eight
+hours and logout invalidates the session in SQL Server. Email confirmation
+and password recovery are outside this release.
+
+Provider sign-in is disabled until the following server settings are supplied
+through a trusted local environment or secret manager:
+
+- `Authentication__Google__ClientId` and `Authentication__Google__ClientSecret`.
+- `Authentication__Apple__ClientId` (Services ID), `Authentication__Apple__TeamId`,
+  `Authentication__Apple__KeyId` and `Authentication__Apple__PrivateKey` (PEM).
+
+Register the actual browser-origin callback URLs
+`/api/auth/google/callback` and `/api/auth/apple/callback` with the respective
+provider. The Apple web flow requires a registered HTTPS domain and associated
+developer app. Local tests use fake providers and do not require live credentials.
+Provider keys and secrets belong on the server and must never be committed
+or logged. Production deployment requires patched .NET runtimes, HTTPS,
+trusted host configuration, protected/persistent Data Protection keys and
+the remaining tracker access and device authentication tasks. See
+[ADR 0002](../docs/adr/0002-authentication-and-tracker-access.md).
+
+For review, regenerate the account migration SQL with the connection string
+exported:
+
+```sh
+dotnet ef migrations script CreateTracking CreateAccounts --project src/DogFinderApi
+dotnet ef migrations script CreateAccounts CreateTracking --project src/DogFinderApi
+```

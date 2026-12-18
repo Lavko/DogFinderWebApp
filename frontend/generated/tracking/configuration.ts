@@ -91,6 +91,17 @@ constructor({ accessToken, apiKeys, basePath, credentials, encodeParam, encoder,
         }
         this.encodeParam = encodeParam ?? (param => this.defaultEncodeParam(param));
         this.credentials = credentials ?? {};
+
+        // init default appCookie credential
+        if (!this.credentials['appCookie']) {
+            this.credentials['appCookie'] = () => {
+                if (this.apiKeys === null || this.apiKeys === undefined) {
+                    return undefined;
+                } else {
+                    return this.apiKeys['appCookie'] || this.apiKeys['DogFinder.Session'];
+                }
+            };
+        }
     }
 
     /**

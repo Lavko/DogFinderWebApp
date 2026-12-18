@@ -37,7 +37,8 @@ It creates a separate SQL Server Developer container with a generated
 password and a temporary loopback port, applies the EF Core migrations, and
 loads synthetic tracker assignments. It starts the Development API and
 Angular on separate temporary loopback ports. Direct device submissions go
-to the API, while the browser reads through Angular's read-only proxy.
+to the API, while the browser reads tracker history through Angular's proxy.
+Only explicit account authentication POST paths are forwarded.
 On exit, the runner stops its own processes and container and removes its
 temporary logs. It does not use or remove the regular development database.
 
@@ -66,3 +67,11 @@ that an unauthorized device cannot write and that changing the viewed tracker
 clears the previous route. The suite checks API and Angular logs for the
 synthetic coordinate values. Tile requests use a local image fixture and the
 integrated browser blocks other external traffic.
+
+The browser suites also exercise the account screens. Mock tests cover
+provider navigation and cancellation, signup errors and logout. The isolated
+suite checks real email registration, session restoration after reload, logout
+and sign-in through the Angular read/write allowlist and SQL Server.
+Signed mock Google and Apple protocol callbacks are covered by the backend
+authentication integration tests. Live provider checks require developer
+configuration.

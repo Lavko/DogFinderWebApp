@@ -1,3 +1,4 @@
+using DogFinderApi.Authentication;
 using DogFinderApi.Tracking.CreatePosition;
 using DogFinderApi.Data;
 using DogFinderApi.Tracking.GetPositions;
@@ -15,12 +16,11 @@ builder.Services.AddDbContext<DogFinderDbContext>((services, options) =>
     options.UseSqlServer(connection);
 });
 
-if (builder.Environment.IsDevelopment())
-{
-    builder.Services.AddDataProtection();
-}
+builder.Services.AddDataProtection();
+builder.AddAccountAuthentication();
 
 var app = builder.Build();
+app.UseAccountAuthentication();
 
 if (app.Environment.IsDevelopment())
 {

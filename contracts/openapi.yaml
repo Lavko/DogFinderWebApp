@@ -1,10 +1,12 @@
 openapi: 3.0.3
 info:
-  title: DogFinder Tracking API
+  title: DogFinder API
   version: 1.0.0
   description: |
-    Synthetic data only. Register these operations only in local Development
-    and isolated tests. The server checks its configured synthetic owner
+    Account endpoints provide application sessions and same-origin browser authentication.
+    Use HTTPS outside local Development. Provider sign-in requires server-side configuration.
+    Tracking operations remain synthetic-only in local Development and isolated tests
+    until current tracker assignments are implemented. The server checks its configured synthetic owner
     assignment for reads and device assignment for writes on every request.
     A tracker ID alone grants no access. Return the same 404 for unknown
     and inaccessible trackers. Never log location payloads or include
@@ -15,9 +17,173 @@ servers:
     description: Local ASP.NET Core development host
 security: []
 tags:
+  - name: Authentication
+    description: Account registration and application sessions
   - name: Tracking
     description: Device measurements and owner route history
 paths:
+  /api/auth/csrf:
+    get:
+      tags: [Authentication]
+      operationId: getCsrfToken
+      summary: Obtain a browser antiforgery token
+      description: Sets the antiforgery and XSRF-TOKEN cookies. Send X-XSRF-TOKEN on registration, login and logout.
+      responses:
+        '204':
+          description: Token cookies set.
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+  /api/auth/register:
+    post:
+      tags: [Authentication]
+      operationId: register
+      summary: Create a User account and sign in
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '201':
+          description: Account created and session cookie issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSession'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '409':
+          description: Account already exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Sign in with email and password
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '200':
+          description: Session cookie issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSession'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/auth/session:
+    get:
+      tags: [Authentication]
+      operationId: getSession
+      summary: Resolve the current application session
+      security:
+        - appCookie: []
+      responses:
+        '200':
+          description: Current account and role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Invalidate the current application session
+      security:
+        - appCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Session invalidated and cookie removed.
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/auth/{provider}/start:
+    get:
+      tags: [Authentication]
+      operationId: startProvider
+      summary: Start provider sign-in using top-level browser navigation
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, apple]
+      responses:
+        '302':
+          description: Provider authorization redirect, or fixed application sign-in error redirect if not configured.
+          headers:
+            Location:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/auth/google/callback:
+    get:
+      tags: [Authentication]
+      operationId: googleCallback
+      summary: Receive Google authorization response
+      parameters:
+        - name: code
+          in: query
+          schema: {type: string}
+        - name: state
+          in: query
+          schema: {type: string}
+        - name: error
+          in: query
+          schema: {type: string}
+      responses:
+        '302':
+          $ref: '#/components/responses/ProviderRedirect'
+        '404':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /api/auth/apple/callback:
+    post:
+      tags: [Authentication]
+      operationId: appleCallback
+      summary: Receive Apple form POST authorization response
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                code: {type: string}
+                state: {type: string}
+                error: {type: string}
+                user: {type: string}
+      responses:
+        '302':
+          $ref: '#/components/responses/ProviderRedirect'
+        '404':
+          $ref: '#/components/responses/ProviderUnavailable'
   /api/trackers/{trackerId}/positions:
     parameters:
       - name: trackerId
@@ -140,7 +306,53 @@ paths:
         '500':
           $ref: '#/components/responses/Unexpected'
 components:
+  securitySchemes:
+    appCookie:
+      type: apiKey
+      in: cookie
+      name: DogFinder.Session
+  parameters:
+    CsrfHeader:
+      name: X-XSRF-TOKEN
+      in: header
+      required: true
+      description: Browser antiforgery request token from the XSRF-TOKEN cookie.
+      schema: {type: string}
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Credentials'
   schemas:
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 256
+          example: synthetic@example.test
+        password:
+          type: string
+          format: password
+          minLength: 15
+          maxLength: 128
+    AccountSession:
+      type: object
+      required: [id, email, emailConfirmed, role, expiresAt]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        emailConfirmed: {type: boolean}
+        role:
+          type: string
+          enum: [User, Admin]
+        expiresAt:
+          $ref: '#/components/schemas/UtcInstant'
     UtcInstant:
       type: string
       format: date-time
@@ -217,6 +429,29 @@ components:
             type: array
             items: {type: string}
   responses:
+    ProviderUnavailable:
+      description: Authentication provider is unknown or disabled.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    ProviderRedirect:
+      description: Redirects to the application account page on success, or to sign-in with a fixed error code on cancellation, invalid callback or collision.
+      headers:
+        Location:
+          schema: {type: string}
+    Unauthorized:
+      description: Invalid credentials or absent, expired or revoked session.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    RateLimited:
+      description: Too many authentication attempts.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
     InvalidInput:
       description: Invalid measurement, time range, limit or cursor.
       content:
