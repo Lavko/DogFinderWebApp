@@ -22,6 +22,6 @@ export const appConfig: ApplicationConfig = {
         loadComponent: () => import('./tracker-map/tracker-map').then(m => m.TrackerMap),
       },
     ]),
-    providePrimeNG({ license: primeLicense, theme: { preset: Aura } }),
+    providePrimeNG({ license: primeLicense, theme: { preset: Aura, options: { darkModeSelector: false } } }),
   ],
 };

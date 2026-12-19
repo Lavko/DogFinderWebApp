@@ -84,10 +84,15 @@ For licensed local development, create the ignored file `frontend/prime-license.
 export const primeLicense = 'YOUR_DEVELOPMENT_KEY';
 ```
 
-Run `npm start -- --configuration local` on localhost. Angular substitutes this
-file only for the local configuration. Anyone with access to that development
-server can read the key. Never publish its output or commit the file.
+Run `npm start` on localhost. The startup script selects the local configuration
+when the license file exists. To use the standard development configuration
+explicitly, run `npm start -- --configuration development`. Anyone with access
+to a licensed development server can read the key. Never publish its output
+or commit the file.
 
-The default start, tests and production build do not require this file.
-Without a key, PrimeUI may display a license warning. Configure deployment
-licensing separately before publishing the application.
+A start without the local file, unit tests, and the production build can run
+without the key. PrimeUI may display a license warning in those configurations.
+Configure deployment licensing separately before publishing the application.
+
+PrimeNG uses Aura in light mode to match the application's light palette,
+regardless of the system color scheme.

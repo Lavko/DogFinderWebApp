@@ -31,3 +31,17 @@ test('the root page centers the welcome heading without a backend', async ({ pag
   expect(metrics.overflow).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test('Aura styles the map link consistently across system color schemes', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+
+  const mapLink = page.getByRole('link', { name: 'Open tracker map' });
+  await expect(mapLink).toBeVisible();
+  await expect(mapLink).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const lightBackground = await mapLink.evaluate(link => getComputedStyle(link).backgroundColor);
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.reload();
+  await expect(mapLink).toHaveCSS('background-color', lightBackground);
+});

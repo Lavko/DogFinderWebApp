@@ -52,6 +52,7 @@
             "proxyConfig": "proxy.conf.cjs"
           },
           "configurations": {
+            "development": {},
             "local": {
               "buildTarget": "DogFinderApp:build:development,local"
             }
