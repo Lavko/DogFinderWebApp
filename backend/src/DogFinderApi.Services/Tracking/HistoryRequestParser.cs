@@ -9,13 +9,13 @@ public static class HistoryRequestParser
 {
     private static readonly HistoryRangeValidator RangeValidator = new();
 
-    public static HistoryRequest? Parse(IQueryCollection query, string trackerId, IDataProtectionProvider provider)
+    public static HistoryRequest? Parse(HistoryQueryInput query, string trackerId, IDataProtectionProvider provider)
     {
         var limit = HistoryRangeValidator.MaxLimit;
-        if (!TrackingInput.TryUtc(query["from"], out var from) ||
-            !TrackingInput.TryUtc(query["to"], out var to) ||
-            (query.TryGetValue("limit", out var value) &&
-             !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out limit)) ||
+        if (query.From.Length != 1 || !UtcTimestampParser.TryParse(query.From[0], out var from) ||
+            query.To.Length != 1 || !UtcTimestampParser.TryParse(query.To[0], out var to) ||
+            (query.Limit.Length != 0 && (query.Limit.Length != 1 ||
+             !int.TryParse(query.Limit[0], NumberStyles.None, CultureInfo.InvariantCulture, out limit))) ||
             !RangeValidator.Validate(new HistoryRange(from, to, limit)).IsValid)
         {
             return null;
@@ -24,9 +24,9 @@ public static class HistoryRequestParser
         var protector = provider.CreateProtector("DogFinder.History.v1", trackerId,
             from.Ticks.ToString(CultureInfo.InvariantCulture), to.Ticks.ToString(CultureInfo.InvariantCulture));
         PositionKey? after = null;
-        if (query.TryGetValue("cursor", out var cursor))
+        if (query.Cursor.Length != 0)
         {
-            if (cursor.Count != 1 || cursor[0] is not { Length: > 0 } token ||
+            if (query.Cursor.Length != 1 || query.Cursor[0] is not { Length: > 0 } token ||
                 token.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
             {
                 return null;

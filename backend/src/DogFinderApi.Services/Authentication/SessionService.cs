@@ -4,10 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DogFinderApi.Authentication;
 
-public sealed record SessionDto(Guid Id, string Email, bool EmailConfirmed, string Role, DateTime ExpiresAt);
-public sealed record SessionKey(Guid UserId, Guid SessionId);
-public sealed record StartedSession(Guid SessionId, SessionDto Session);
-
 public sealed class SessionService(DogFinderDbContext db, UserManager<ApplicationUser> users, TimeProvider clock)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(8);

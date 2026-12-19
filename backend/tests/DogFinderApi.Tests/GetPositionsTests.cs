@@ -223,7 +223,8 @@ public sealed class GetPositionsTests(TrackingDatabase server) : IClassFixture<T
             Range.Replace("01-01", "01-09"), Range.Replace("08T00:00:00Z", "08T00:00:00.0000001Z"),
             Range.Replace("Z", "%2B00:00"), Range.Replace("Z", ""), Range.Replace("Z", ".12345678Z"),
             Range + "&limit=0", Range + "&limit=5001", Range + "&limit=", Range + "&limit=1&limit=2",
-            Range + "&cursor=", Range + "&cursor=invalid!", Range + "&from=2026-01-01T00:00:00Z"
+            Range + "&cursor=", Range + "&cursor=invalid!", Range + "&from=2026-01-01T00:00:00Z",
+            Range.Replace("from=", "from[0]="), Range.Replace("from=", "from=%20")
         })
         {
             await Get(client, query, status: 400);

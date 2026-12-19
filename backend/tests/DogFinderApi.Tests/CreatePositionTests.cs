@@ -110,7 +110,7 @@ public sealed class CreatePositionTests(TrackingDatabase server) : IClassFixture
         using var client = Client();
         string[] invalid =
         [
-            "", "{", "null", "{}", Fix.Replace("\"latitude\":0,", ""), Fix.Replace("\"longitude\":0,", ""),
+            "", "{", "null", "{}", Fix.Replace("\"latitude\":0,", ""), Fix.Replace("\"latitude\"", "\"Latitude\""), Fix.Replace("\"longitude\":0,", ""),
             """{"latitude":0,"longitude":0}""", Fix.Replace("latitude\":0", "latitude\":-91"),
             Fix.Replace("longitude\":0", "longitude\":181"), Fix.Replace(":0,", ":1e400,"),
             Fix.Replace(":0,", ":\"0\","), Fix.Replace("Z", "+00:00"), Fix.Replace("Z", "8Z"),
@@ -127,6 +127,20 @@ public sealed class CreatePositionTests(TrackingDatabase server) : IClassFixture
         {
             Assert.Equal(400, await Post(client, path: Path.Replace("TRK-001", id)));
         }
+        await using var db = server.CreateContext(_database);
+        Assert.False(await db.Positions.AnyAsync());
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("text/json")]
+    public async Task UnsupportedContentTypeReturnsValidationProblem(string mediaType)
+    {
+        using var client = Client();
+        using var content = new StringContent(Fix, Encoding.UTF8, mediaType);
+        using var response = await client.PostAsync(Path, content);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         await using var db = server.CreateContext(_database);
         Assert.False(await db.Positions.AnyAsync());
     }

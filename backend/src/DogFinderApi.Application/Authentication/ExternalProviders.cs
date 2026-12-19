@@ -99,7 +99,7 @@ internal static class ExternalProviders
             try
             {
                 var sender = http.RequestServices.GetRequiredService<ISender>();
-                var result = await sender.Send(new ExternalAccount(provider, subject, email, verified), http.RequestAborted);
+                var result = await sender.Send(new ExternalAccountCommand(provider, subject, email, verified), http.RequestAborted);
                 if (result.Outcome == AccountOutcome.Success)
                 {
                     var existing = await http.AuthenticateAsync(AuthSession.Scheme);

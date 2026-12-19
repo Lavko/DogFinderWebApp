@@ -6,8 +6,9 @@
 - Use separate Application, Services and Infrastructure projects.
 - Keep controllers and HTTP concerns in Application, business operations in Services, and EF Core entities, configurations, context and migrations in Infrastructure.
 - Keep controllers thin and dispatch business operations through MediatR.
-- Organize MediatR requests in Commands and Queries folders; keep each request and its handler in one file.
+- Organize MediatR requests in Commands and Queries folders; keep each request and its handler in one file. Suffix their names with Command/CommandHandler or Query/QueryHandler.
 - Keep models and entities limited to data and constructors; keep validation and mapping outside these classes.
+- Use one type per file and match the file name to the type name. A command or query file may contain its request and handler. Keep generated EF migrations in their generated format.
 - Place FluentValidation validators in the Services Validations folder.
 - Avoid direct access to another module's internal data.
 - Prefer explicit dependencies through constructor injection.
@@ -27,7 +28,7 @@
 
 ## API
 
-- Use standard ASP.NET Core controllers, grouped in the Application Controllers folder.
+- Use standard ASP.NET Core controllers, grouped in the Application Controllers folder. Bind action inputs with FromBody, FromQuery and FromRoute; leave business logic to handlers.
 - Follow the OpenAPI contract.
 - Return standardized ProblemDetails responses.
 - Validate request models.

@@ -7,19 +7,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DogFinderApi.Tracking.GetPositions;
 
-public sealed record PositionDto(double Latitude, double Longitude, DateTime RecordedAt);
-public sealed record PositionPage(PositionDto[] Positions, bool HasRecordedPositions, string? NextCursor);
+public sealed record ReadHistoryQuery(string TrackerId, Guid UserId, HistoryQueryInput? History) : IRequest<HistoryResult>;
 
-public enum HistoryStatus { Success, Invalid, Unavailable }
-public sealed record HistoryResult(HistoryStatus Status, PositionPage? Page = null);
-
-public sealed record ReadHistory(string TrackerId, Guid UserId, HistoryRequest? History) : IRequest<HistoryResult>;
-
-public sealed class ReadHistoryHandler(DogFinderDbContext db) : IRequestHandler<ReadHistory, HistoryResult>
+public sealed class ReadHistoryQueryHandler(DogFinderDbContext db, IDataProtectionProvider provider, TrackerIdValidator trackerIdValidator) : IRequestHandler<ReadHistoryQuery, HistoryResult>
 {
-    public async Task<HistoryResult> Handle(ReadHistory query, CancellationToken cancellationToken)
+    public async Task<HistoryResult> Handle(ReadHistoryQuery query, CancellationToken cancellationToken)
     {
-        var (trackerId, userId, request) = query;
+        var (trackerId, userId, input) = query;
+        if (!trackerIdValidator.Validate(trackerId).IsValid) return new(HistoryStatus.Invalid);
         // Hold the membership row until both the page and its history flag are read.
         // Every continuation starts a fresh membership check.
         await using var transaction = await db.Database.BeginTransactionAsync(
@@ -29,6 +24,7 @@ public sealed class ReadHistoryHandler(DogFinderDbContext db) : IRequestHandler<
                 cancellationToken))
             return new(HistoryStatus.Unavailable);
 
+        var request = input is null ? null : HistoryRequestParser.Parse(input, trackerId, provider);
         if (request is null) return new(HistoryStatus.Invalid);
 
         var history = db.Positions.AsNoTracking().Where(p => p.TrackerId == trackerId);

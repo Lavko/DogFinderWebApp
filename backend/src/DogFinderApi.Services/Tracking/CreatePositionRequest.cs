@@ -7,5 +7,3 @@ public sealed record CreatePositionRequest
     public required string RecordedAt { get; init; }
     public double? Speed { get; init; }
 }
-
-public sealed record Measurement(double Latitude, double Longitude, DateTimeOffset RecordedAt, double? Speed);

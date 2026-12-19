@@ -13,14 +13,3 @@ internal sealed class AccountConfiguration : IEntityTypeConfiguration<Applicatio
         builder.HasIndex(user => user.NormalizedEmail).IsUnique().HasDatabaseName("EmailIndex");
     }
 }
-
-internal sealed class SessionConfiguration : IEntityTypeConfiguration<ApplicationSession>
-{
-    public void Configure(EntityTypeBuilder<ApplicationSession> builder)
-    {
-        builder.ToTable("ApplicationSessions");
-        builder.HasKey(session => session.Id);
-        builder.Property(session => session.ExpiresAt).HasPrecision(7);
-        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(session => session.UserId);
-    }
-}

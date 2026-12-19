@@ -30,7 +30,7 @@ public sealed class AuthSession(ISender sender, TimeProvider clock)
             providerState.Items.TryGetValue(PreviousSession, out var previousSession) &&
             Guid.TryParse(previousUser, out var userId) && Guid.TryParse(previousSession, out var sessionId))
             previous = new(userId, sessionId);
-        var started = await sender.Send(new StartSession(user, Key(context.User), previous), cancellationToken);
+        var started = await sender.Send(new StartSessionCommand(user, Key(context.User), previous), cancellationToken);
         var session = started.Session;
         await context.SignInAsync(Scheme, Principal(session.Id, started.SessionId, session.Role), new AuthenticationProperties
         {
@@ -43,12 +43,12 @@ public sealed class AuthSession(ISender sender, TimeProvider clock)
     }
 
     internal Task<SessionDto?> Resolve(ClaimsPrincipal? principal, CancellationToken cancellationToken) =>
-        sender.Send(new ResolveSession(Key(principal)), cancellationToken);
+        sender.Send(new ResolveSessionQuery(Key(principal)), cancellationToken);
 
     internal async Task Validate(CookieValidatePrincipalContext context)
     {
         var key = Key(context.Principal);
-        var session = await sender.Send(new ResolveSession(key), context.HttpContext.RequestAborted);
+        var session = await sender.Send(new ResolveSessionQuery(key), context.HttpContext.RequestAborted);
         if (session is null || key is null)
         {
             context.RejectPrincipal();
@@ -59,7 +59,7 @@ public sealed class AuthSession(ISender sender, TimeProvider clock)
 
     internal async Task End(HttpContext context, CancellationToken cancellationToken)
     {
-        await sender.Send(new EndSession(Key(context.User)), cancellationToken);
+        await sender.Send(new EndSessionCommand(Key(context.User)), cancellationToken);
         await context.SignOutAsync(Scheme);
     }
 

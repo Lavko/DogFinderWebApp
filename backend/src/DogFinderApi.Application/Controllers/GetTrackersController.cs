@@ -17,7 +17,7 @@ public sealed class GetTrackersController(ISender sender) : ControllerBase
 
         try
         {
-            var trackers = await sender.Send(new GetTrackers(userId), cancellationToken);
+            var trackers = await sender.Send(new GetTrackersQuery(userId), cancellationToken);
             return Results.Ok(trackers);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)

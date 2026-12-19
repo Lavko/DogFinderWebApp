@@ -2,8 +2,6 @@ using FluentValidation;
 
 namespace DogFinderApi.Tracking.GetPositions;
 
-public sealed record HistoryRange(DateTimeOffset From, DateTimeOffset To, int Limit);
-
 public sealed class HistoryRangeValidator : AbstractValidator<HistoryRange>
 {
     public const int MaxLimit = 5000;

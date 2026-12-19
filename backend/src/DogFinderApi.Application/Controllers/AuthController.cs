@@ -1,25 +1,15 @@
-using System.Text.Json;
-using DogFinderApi.Authentication.Validations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using MediatR;
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 
 namespace DogFinderApi.Authentication;
 
 [Route("api/auth")]
-public sealed class AuthController(IAntiforgery antiforgery, ISender sender, AuthSession sessions, IAuthenticationSchemeProvider schemes, CredentialsValidator validator) : ControllerBase
+public sealed class AuthController(IAntiforgery antiforgery, ISender sender, AuthSession sessions, IAuthenticationSchemeProvider schemes) : ControllerBase
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        AllowDuplicateProperties = false,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-    };
-
     [HttpGet("google/callback")]
     [HttpPost("apple/callback")]
     public IResult UnavailableProvider() => Results.Problem(statusCode: 404, title: "Provider unavailable");
@@ -38,12 +28,12 @@ public sealed class AuthController(IAntiforgery antiforgery, ISender sender, Aut
 
     [HttpPost("register", Name = "register")]
     [EnableRateLimiting("auth")]
-    public async Task<IResult> Register(CancellationToken cancellationToken)
+    [ServiceFilter(typeof(CredentialRequestFilter))]
+    public async Task<IResult> Register([FromBody] Credentials? input, CancellationToken cancellationToken)
     {
-        var input = await ReadInput(cancellationToken);
-        if (input is null) return Invalid();
+        if (!ModelState.IsValid || input is null) return Invalid();
 
-        var result = await sender.Send(new RegisterAccount(input), cancellationToken);
+        var result = await sender.Send(new RegisterAccountCommand(input), cancellationToken);
         if (result.Outcome == AccountOutcome.Collision)
             return Results.Problem(statusCode: 409, title: "Account already exists");
         if (result.Outcome == AccountOutcome.Invalid) return Invalid();
@@ -54,13 +44,14 @@ public sealed class AuthController(IAntiforgery antiforgery, ISender sender, Aut
 
     [HttpPost("login", Name = "login")]
     [EnableRateLimiting("auth")]
-    public async Task<IResult> Login(CancellationToken cancellationToken)
+    [ServiceFilter(typeof(CredentialRequestFilter))]
+    public async Task<IResult> Login([FromBody] Credentials? input, CancellationToken cancellationToken)
     {
-        var input = await ReadInput(cancellationToken);
-        if (input is null) return Invalid();
-        var user = await sender.Send(new LoginAccount(input), cancellationToken);
-        return user is null ? Results.Problem(statusCode: 401, title: "Invalid credentials")
-            : Results.Ok(await sessions.Start(HttpContext, user, cancellationToken));
+        if (!ModelState.IsValid || input is null) return Invalid();
+        var result = await sender.Send(new LoginAccountCommand(input), cancellationToken);
+        if (result.Outcome == AccountOutcome.Invalid) return Invalid();
+        return result.Outcome != AccountOutcome.Success ? Results.Problem(statusCode: 401, title: "Invalid credentials")
+            : Results.Ok(await sessions.Start(HttpContext, result.User!, cancellationToken));
     }
 
     [HttpGet("session", Name = "getSession")]
@@ -84,7 +75,7 @@ public sealed class AuthController(IAntiforgery antiforgery, ISender sender, Aut
 
     [HttpGet("{provider}/start", Name = "startProvider")]
     [EnableRateLimiting("auth")]
-    public async Task<IResult> StartProvider(string provider)
+    public async Task<IResult> StartProvider([FromRoute] string provider)
     {
         if (provider is not (ExternalProviders.Google or ExternalProviders.Apple))
             return Results.Problem(statusCode: 404, title: "Provider unavailable");
@@ -93,28 +84,6 @@ public sealed class AuthController(IAntiforgery antiforgery, ISender sender, Aut
         var properties = new AuthenticationProperties { RedirectUri = "/account" };
         AuthSession.CapturePrevious(HttpContext.User, properties);
         return Results.Challenge(properties, [provider]);
-    }
-
-    private async Task<Credentials?> ReadInput(CancellationToken cancellationToken)
-    {
-        const int maxCredentialBytes = 4096;
-        if (HttpContext.Request.ContentLength > maxCredentialBytes || !HttpContext.Request.HasJsonContentType()
-            || !await antiforgery.IsRequestValidAsync(HttpContext)) return null;
-        var bodySize = HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-        if (bodySize is { IsReadOnly: false }) bodySize.MaxRequestBodySize = maxCredentialBytes;
-        try
-        {
-            var input = await JsonSerializer.DeserializeAsync<Credentials>(HttpContext.Request.Body, JsonOptions, cancellationToken);
-            return input is not null && validator.Validate(input).IsValid ? input : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        catch (BadHttpRequestException)
-        {
-            return null;
-        }
     }
 
     private static IResult Invalid() => Results.Problem(statusCode: 400, title: "Validation failed");

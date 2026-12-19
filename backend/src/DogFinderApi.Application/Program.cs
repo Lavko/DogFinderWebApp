@@ -4,6 +4,9 @@ using DogFinderApi.Tracking;
 using DogFinderApi.Tracking.CreatePosition;
 using DogFinderApi.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<DogFinderDbContext>((services, options) =>
@@ -18,9 +21,25 @@ builder.Services.AddDbContext<DogFinderDbContext>((services, options) =>
 });
 
 builder.Services.AddDataProtection();
-builder.Services.AddControllers();
-builder.Services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<StorePosition>());
+builder.Services.AddControllers(options =>
+{
+    foreach (var filter in options.Filters.OfType<UnsupportedContentTypeFilter>().ToArray())
+        options.Filters.Remove(filter);
+    foreach (var formatter in options.InputFormatters.OfType<SystemTextJsonInputFormatter>())
+        formatter.SupportedMediaTypes.Remove("text/json");
+}).AddJsonOptions(options =>
+{
+    var json = options.JsonSerializerOptions;
+    json.AllowDuplicateProperties = false;
+    json.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
+    json.PropertyNameCaseInsensitive = false;
+    json.NumberHandling = JsonNumberHandling.Strict;
+    options.AllowInputFormatterExceptionMessages = false;
+});
+builder.Services.AddMediatR(config => config.RegisterServicesFromAssemblyContaining<CreatePositionCommand>());
 builder.Services.AddScoped<CreatePositionValidator>();
+builder.Services.AddScoped<TrackerIdValidator>();
+builder.Services.AddScoped<CredentialRequestFilter>();
 builder.Services.AddScoped<CredentialsValidator>();
 builder.AddAccountAuthentication();
 

@@ -7,11 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace DogFinderApi.Authentication;
 
-public sealed record Credentials(string? Email, string? Password);
-
-public enum AccountOutcome { Success, Invalid, Collision }
-public sealed record AccountResult(AccountOutcome Outcome, ApplicationUser? User = null);
-
 public sealed class AccountService(DogFinderDbContext db, UserManager<ApplicationUser> users,
     IOptions<IdentityOptions> identityOptions, TimeProvider clock, CredentialsValidator validator)
 {
@@ -22,18 +17,18 @@ public sealed class AccountService(DogFinderDbContext db, UserManager<Applicatio
         return await Create(user, input.Password, null, cancellationToken);
     }
 
-    public async Task<ApplicationUser?> Login(Credentials input, CancellationToken cancellationToken)
+    public async Task<AccountResult> Login(Credentials input, CancellationToken cancellationToken)
     {
-        if (!validator.Validate(input).IsValid) return null;
+        if (!validator.Validate(input).IsValid) return new(AccountOutcome.Invalid);
         var user = await users.FindByEmailAsync(input.Email!);
         if (user is null || user.PasswordHash is null)
         {
             // Perform equivalent password hashing for a nonexistent or external-only account.
             _ = users.PasswordHasher.HashPassword(new ApplicationUser(), input.Password!);
-            return null;
+            return new(AccountOutcome.CredentialsRejected);
         }
 
-        if (await users.IsLockedOutAsync(user)) return null;
+        if (await users.IsLockedOutAsync(user)) return new(AccountOutcome.CredentialsRejected);
         var passwordValid = await users.CheckPasswordAsync(user, input.Password!);
         var now = clock.GetUtcNow();
         var unlocked = db.Users.Where(account => account.Id == user.Id &&
@@ -50,14 +45,14 @@ public sealed class AccountService(DogFinderDbContext db, UserManager<Applicatio
                 .SetProperty(account => account.LockoutEnd,
                     account => account.AccessFailedCount + 1 >= limit ? lockoutEnd : account.LockoutEnd)
                 .SetProperty(account => account.ConcurrencyStamp, stamp), cancellationToken);
-            return null;
+            return new(AccountOutcome.CredentialsRejected);
         }
 
         // A concurrent failed attempt may have locked the account while hashing the password.
         var reset = await unlocked.ExecuteUpdateAsync(set => set
             .SetProperty(account => account.AccessFailedCount, 0)
             .SetProperty(account => account.ConcurrencyStamp, stamp), cancellationToken);
-        return reset == 1 ? user : null;
+        return reset == 1 ? new(AccountOutcome.Success, user) : new(AccountOutcome.CredentialsRejected);
     }
 
     public async Task<AccountResult> External(string provider, string subject, string? email, bool verified,

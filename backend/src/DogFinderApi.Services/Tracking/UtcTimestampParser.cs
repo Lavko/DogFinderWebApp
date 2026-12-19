@@ -2,14 +2,11 @@ using System.Globalization;
 
 namespace DogFinderApi.Tracking;
 
-public static class TrackingInput
+public static class UtcTimestampParser
 {
     private static readonly string[] UtcFormats = ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"];
 
-    public static bool ValidId(string id) =>
-        id.Length is >= 1 and <= 100 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
-
-    public static bool TryUtc(string? text, out DateTimeOffset instant)
+    public static bool TryParse(string? text, out DateTimeOffset instant)
     {
         instant = default;
         return !string.IsNullOrEmpty(text) && !text.EndsWith(".Z", StringComparison.Ordinal) &&
