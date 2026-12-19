@@ -25,8 +25,7 @@ npm run test:integrated
 
 The first command verifies the API-independent landing page. The second checks output directory isolation and runs
 the landing and mock map suites. They need no running backend or database.
-The integrated command runs the four real-stack scenarios on desktop and
-mobile. You can pass Playwright flags, such as `-- --project desktop`.
+The integrated command runs real-stack authentication and tracker scenarios on desktop and mobile. You can pass Playwright flags, such as `-- --project desktop`.
 The two suites write to sibling directories under `test-results/`.
 The default suite uses `mock/` and the real-stack suite uses `integrated/`.
 
@@ -35,7 +34,7 @@ local socket context elsewhere. Set `DOGFINDER_E2E_DOCKER_CONTEXT` to choose
 another Unix-socket context. The runner rejects remote context URLs.
 It creates a separate SQL Server Developer container with a generated
 password and a temporary loopback port, applies the EF Core migrations, and
-loads synthetic tracker assignments. It starts the Development API and
+loads synthetic tracker bindings, registers synthetic accounts and runs the explicit assignment mapping by stable account ID. It starts the Development API and
 Angular on separate temporary loopback ports. Direct device submissions go
 to the API, while the browser reads tracker history through Angular's proxy.
 Only explicit account authentication POST paths are forwarded.
@@ -50,8 +49,8 @@ with a fixed synthetic clock and the Europe/Warsaw time zone.
 
 | Criterion | Check | Source |
 | --- | --- | --- |
-| AC-01 | Landing works without the API. Keyboard navigation opens the configured tracker and renders the stored route. | Landing suite and live API/SQL Server |
-| AC-02 | The configured owner's second tracker has no recorded measurements. | Live API/SQL Server |
+| AC-01 | Landing works without the API. Keyboard navigation opens the first assigned tracker and renders the stored route. | Landing suite and live API/SQL Server |
+| AC-02 | The signed-in user's second tracker has no recorded measurements. | Live API/SQL Server |
 | AC-03 | A failed read clears loading. Retry reuses the bounds and restores results. | Injected HTTP 503 followed by a live API response |
 | AC-04 | All six presets, custom UTC bounds, range validation and cancellation are verified. | Live API/SQL Server with one real response held by Playwright |
 | AC-05 | The timestamp list preserves device order and the latest label shows local time with fractional seconds. | Live API/SQL Server |
@@ -75,3 +74,13 @@ and sign-in through the Angular read/write allowlist and SQL Server.
 Signed mock Google and Apple protocol callbacks are covered by the backend
 authentication integration tests. Live provider checks require developer
 configuration.
+
+## Evidence for Story #22
+
+The real-stack setup rejects anonymous list/history requests and verifies
+that separate signed-in accounts see only their own tracker IDs and histories.
+The map tests cover assignment selection, no assignments, anonymous direct
+access, account changes, logout, revoked continuation pages and regrant.
+The xUnit SQL Server suite verifies sharing, full pre-grant history and
+independent revocation. Administration operations and the complete Epic #19
+workflow remain in #37–39 and #43.

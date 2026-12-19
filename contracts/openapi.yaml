@@ -5,13 +5,12 @@ info:
   description: |
     Account endpoints provide application sessions and same-origin browser authentication.
     Use HTTPS outside local Development. Provider sign-in requires server-side configuration.
-    Tracking operations remain synthetic-only in local Development and isolated tests
-    until current tracker assignments are implemented. The server checks its configured synthetic owner
-    assignment for reads and device assignment for writes on every request.
-    A tracker ID alone grants no access. Return the same 404 for unknown
-    and inaccessible trackers. Never log location payloads or include
-    coordinates in errors. Require device and owner authentication and
-    ownership checks before public deployment or handling real data.
+    Tracker listing and history require an application session and current assignment
+    membership on every request. Users and administrators have the same read scope.
+    Device writes remain synthetic-only in local Development with explicit device
+    configuration. Never log location payloads or include coordinates in errors.
+    Administrative operations are defined for the subsequent administration tasks.
+    Public deployment and real data require separate device authentication work.
 servers:
   - url: http://localhost:5255
     description: Local ASP.NET Core development host
@@ -20,7 +19,9 @@ tags:
   - name: Authentication
     description: Account registration and application sessions
   - name: Tracking
-    description: Device measurements and owner route history
+    description: Device measurements and assigned tracker history
+  - name: Administration
+    description: Account and tracker assignment management (planned for #37 and #38)
 paths:
   /api/auth/csrf:
     get:
@@ -184,6 +185,157 @@ paths:
           $ref: '#/components/responses/ProviderRedirect'
         '404':
           $ref: '#/components/responses/ProviderUnavailable'
+  /api/trackers:
+    get:
+      tags: [Tracking]
+      operationId: getAssignedTrackers
+      summary: List trackers currently assigned to the signed-in account
+      description: Returns only current assignments, ordered by exact tracker ID. An account with no assignments receives an empty array. Admins have the same scope as Users.
+      security:
+        - appCookie: []
+      responses:
+        '200':
+          description: Current trackers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrackerSummary'
+              examples:
+                assigned:
+                  value: [{id: TRK-001}, {id: TRK-002}]
+                empty:
+                  value: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/admin/accounts:
+    get:
+      tags: [Administration]
+      operationId: getAdminAccounts
+      summary: List accounts and current tracker assignments
+      description: Admin only. Page by immutable account ID in server order. Results contain no location data. Follow the cursor until null.
+      security:
+        - appCookie: []
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: cursor
+          in: query
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: Account page including each account's current assignments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAccountPage'
+              examples:
+                shared:
+                  value:
+                    accounts:
+                      - id: 1080cd13-21a3-4f26-9d26-eef7b0a65bac
+                        email: first@example.test
+                        emailConfirmed: false
+                        role: User
+                        trackerIds: [TRK-001, TRK-002]
+                      - id: 2080cd13-21a3-4f26-9d26-eef7b0a65bac
+                        email: second@example.test
+                        emailConfirmed: true
+                        role: User
+                        trackerIds: [TRK-001]
+                    nextCursor: null
+                empty:
+                  value: {accounts: [], nextCursor: null}
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/admin/trackers:
+    get:
+      tags: [Administration]
+      operationId: getAdminTrackers
+      summary: List provisioned trackers available for assignment
+      description: Admin only. Returns tracker IDs ordered by exact ID, without location data.
+      security:
+        - appCookie: []
+      responses:
+        '200':
+          description: Available trackers, including unassigned trackers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TrackerSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+  /api/admin/accounts/{accountId}/trackers/{trackerId}:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: trackerId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/TrackerId'
+    put:
+      tags: [Administration]
+      operationId: grantTrackerAssignment
+      summary: Grant one account access to all history of one tracker
+      description: Admin only. Idempotent. Access includes fixes recorded before the grant. Grants to other accounts remain unaffected. The UI confirms full history sharing before sending the request.
+      security:
+        - appCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: The assignment exists.
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AssignmentTargetUnavailable'
+        '500':
+          $ref: '#/components/responses/Unexpected'
+    delete:
+      tags: [Administration]
+      operationId: revokeTrackerAssignment
+      summary: Revoke one account's access to one tracker
+      description: Admin only. Idempotent for existing account and tracker targets. Revocation denies the next history request including cursor pages. Other assignments remain unaffected.
+      security:
+        - appCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: The assignment is absent.
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AssignmentTargetUnavailable'
+        '500':
+          $ref: '#/components/responses/Unexpected'
   /api/trackers/{trackerId}/positions:
     parameters:
       - name: trackerId
@@ -191,10 +343,7 @@ paths:
         required: true
         description: Explicitly provisioned identifier. No automatic registration.
         schema:
-          type: string
-          minLength: 1
-          maxLength: 100
-          pattern: '^[A-Za-z0-9_-]+$'
+          $ref: '#/components/schemas/TrackerId'
         example: TRK-001
     post:
       tags: [Tracking]
@@ -243,14 +392,20 @@ paths:
     get:
       tags: [Tracking]
       operationId: getTrackerPositions
-      summary: Read a chronological page of tracker history
+      summary: Read a chronological page of assigned tracker history
+      security:
+        - appCookie: []
       description: |
+        Require current assignment before reading data or history metadata.
+        All history is visible to current members, including fixes recorded
+        before the grant. Recheck membership on every page, even with a valid
+        cursor. Unknown, detached and foreign tracker IDs return the same 404.
         Require from < to and a duration of at most 168 hours. Filter on
         recordedAt in [from, to). Sort ascending by recordedAt then internal
         ID. The last item across all pages is the latest fix in this range.
         Follow nextCursor with unchanged tracker and bounds until null.
         A refresh starts without a cursor and includes newly arrived fixes.
-        Reject malformed or mismatched cursors and invalid ranges with 400.
+        For assigned trackers, reject malformed or mismatched cursors and invalid ranges with 400.
       parameters:
         - name: from
           in: query
@@ -276,7 +431,7 @@ paths:
           schema: {type: string, minLength: 1}
       responses:
         '200':
-          description: A page of fixes for a known tracker, including empty results.
+          description: A page of fixes for a currently assigned tracker, including empty results.
           content:
             application/json:
               schema:
@@ -301,6 +456,8 @@ paths:
                   value: {positions: [], hasRecordedPositions: false, nextCursor: null}
         '400':
           $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/Unavailable'
         '500':
@@ -326,6 +483,43 @@ components:
           schema:
             $ref: '#/components/schemas/Credentials'
   schemas:
+    TrackerId:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '^[A-Za-z0-9_-]+$'
+      example: TRK-001
+    TrackerSummary:
+      type: object
+      required: [id]
+      properties:
+        id:
+          $ref: '#/components/schemas/TrackerId'
+    AdminAccount:
+      type: object
+      required: [id, email, emailConfirmed, role, trackerIds]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        emailConfirmed: {type: boolean}
+        role: {type: string, enum: [User, Admin]}
+        trackerIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrackerId'
+    AdminAccountPage:
+      type: object
+      required: [accounts, nextCursor]
+      properties:
+        accounts:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AdminAccount'
+        nextCursor:
+          type: string
+          minLength: 1
+          nullable: true
     Credentials:
       type: object
       additionalProperties: false
@@ -408,7 +602,7 @@ components:
             $ref: '#/components/schemas/Position'
         hasRecordedPositions:
           type: boolean
-          description: True if this tracker has any history, even outside the requested range.
+          description: True if this currently assigned tracker has any history, even outside the requested range.
         nextCursor:
           type: string
           minLength: 1
@@ -446,6 +640,20 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: The session is valid but the account is not an administrator.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example: {title: Access denied, status: 403}
+    AssignmentTargetUnavailable:
+      description: An account or tracker target does not exist. No assignment changes.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          example: {title: Assignment target unavailable, status: 404}
     RateLimited:
       description: Too many authentication attempts.
       content:
@@ -464,7 +672,7 @@ components:
             errors:
               trackerId: [Invalid tracker identifier.]
     Unavailable:
-      description: Unknown tracker or outside the configured access scope.
+      description: Unknown, detached or foreign tracker, or outside the configured development device scope.
       content:
         application/problem+json:
           schema:

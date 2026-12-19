@@ -3,6 +3,11 @@ import { tilePng, tileUrl as tiles } from './tile-fixture';
 
 const api = '**/api/trackers/*/positions?*';
 const trackerMap = '/trackers/TRK-001/map';
+const account = {
+  id: '1080cd13-21a3-4f26-9d26-eef7b0a65bac', email: 'tracker-owner@example.test',
+  emailConfirmed: false, role: 'User', expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+};
+const otherAccount = { ...account, id: '2080cd13-21a3-4f26-9d26-eef7b0a65bac', email: 'other-owner@example.test' };
 const first = { latitude: 52.22, longitude: 21.01, recordedAt: '2026-01-15T10:00:00.1234566Z' };
 const last = { latitude: 52.23, longitude: 21.02, recordedAt: '2026-01-15T10:15:00.1234567Z' };
 const history = (positions = [first, last], hasRecordedPositions = true) => ({
@@ -13,6 +18,8 @@ test.use({ timezoneId: 'Europe/Warsaw', locale: 'en-US' });
 
 test.beforeEach(async ({ page }) => {
   await page.route(tiles, route => route.fulfill({ contentType: 'image/png', body: tilePng }));
+  await page.route('**/api/auth/session', route => route.fulfill({ json: account }));
+  await page.route('**/api/trackers', route => route.fulfill({ json: [{ id: 'TRK-001' }, { id: 'TRK-002' }] }));
 });
 
 async function selectRange(page: Page, name: string) {
@@ -118,8 +125,8 @@ test('clears the route for empty and inaccessible results', async ({ page }) => 
   const cases = [
     { filter: 'Last hour', status: 200, json: history([]), message: 'No measurements in this time range.' },
     { filter: 'Last 4 hours', status: 200, json: history([], false), message: 'This tracker has never reported a position.' },
-    { filter: 'Last 7 days', status: 404, json: { status: 404 }, message: 'This tracker is unavailable.' },
     { filter: 'Last 15 minutes', status: 403, json: { status: 403 }, message: 'You do not have access to this tracker.' },
+    { filter: 'Last 7 days', status: 404, json: { status: 404 }, message: 'This tracker is unavailable.' },
   ];
   for (const { filter, status, json, message } of cases) {
     response = { status, json };
@@ -187,4 +194,113 @@ test('shows full fractional seconds in local time for measurements in the same s
   await expect(times.nth(1)).toContainText('11:00:00.1234566');
   await expect(times.nth(2)).toContainText('11:00:00.1234567');
   await expect(times.nth(2)).toHaveAttribute('datetime', next.recordedAt);
+});
+
+test('shows no assignments or session without fetching any history', async ({ page }) => {
+  let reads = 0;
+  let listings = 0;
+  await page.route(api, route => {
+    reads++;
+    return route.fulfill({ json: history() });
+  });
+  await page.route('**/api/trackers', route => {
+    listings++;
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/trackers');
+  await expect(page.getByText('No trackers are assigned to your account.')).toBeVisible();
+  expect(reads).toBe(0);
+  expect(listings).toBe(1);
+
+  await page.route('**/api/auth/session', route => route.fulfill({ status: 401, json: { status: 401 } }));
+  await page.goto(trackerMap);
+  await expect(page.getByText('Sign in to view your assigned trackers.')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Tracker' })).toHaveCount(0);
+  expect(reads).toBe(0);
+  expect(listings).toBe(1);
+});
+
+test('account changes and logout cancel partial pages and clear route data', async ({ page }) => {
+  let current = account;
+  let release!: () => void;
+  let pending!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const held = new Promise<void>(resolve => { pending = resolve; });
+  await page.route('**/api/auth/session', route => route.fulfill({ json: current }));
+  await page.route('**/api/trackers', route => route.fulfill({
+    json: [{ id: current.id === account.id ? 'TRK-001' : 'TRK-002' }],
+  }));
+  await page.route('**/api/auth/csrf', route => route.fulfill({
+    status: 204, headers: { 'Set-Cookie': 'XSRF-TOKEN=synthetic-token; Path=/' },
+  }));
+  await page.route('**/api/auth/logout', route => route.fulfill({ status: 204 }));
+  await page.route(api, async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.includes('TRK-002')) return route.fulfill({ json: history([last]) });
+    if (url.searchParams.has('cursor')) {
+      pending();
+      await gate;
+      return route.fulfill({ json: history([first]) });
+    }
+    return route.fulfill({ json: { ...history([first]), nextCursor: 'next' } });
+  });
+
+  try {
+    await page.goto(trackerMap);
+    await held;
+    await expect(page.getByText('Loading route history…')).toBeVisible();
+    current = otherAccount;
+    await page.getByRole('button', { name: 'Refresh trackers' }).click();
+    await expect(page.getByText('This tracker is unavailable.')).toBeVisible();
+    await expect(page.locator('time')).toHaveCount(0);
+    const picker = page.getByRole('combobox', { name: 'Tracker' });
+    await picker.click();
+    await expect(page.getByRole('option', { name: 'TRK-001' })).toHaveCount(0);
+    await page.getByRole('option', { name: 'TRK-002' }).click();
+    await expect(page.locator('time.latest')).toHaveAttribute('datetime', last.recordedAt);
+  } finally {
+    release();
+  }
+  await expect(page.locator('time.latest')).toHaveAttribute('datetime', last.recordedAt);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByText('Sign in to view your assigned trackers.')).toBeVisible();
+  await expect(page.locator('time')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Recorded route map' })).toHaveCount(0);
+});
+
+test('revoked continuation clears the picker and a later refresh allows regrant', async ({ page }) => {
+  let revoked = false;
+  await page.route('**/api/trackers', route => route.fulfill({ json: revoked ? [] : [{ id: 'TRK-001' }] }));
+  let attempts = 0;
+  await page.route(api, route => {
+    if (attempts++ === 0) return route.fulfill({ json: history() });
+    if (attempts === 2) return route.fulfill({ json: { ...history([first]), nextCursor: 'next' } });
+    if (attempts === 3) {
+      revoked = true;
+      return route.fulfill({ status: 404, json: { status: 404 } });
+    }
+    return route.fulfill({ json: history() });
+  });
+  await page.goto(trackerMap);
+  await expect(page.locator('time.latest')).toHaveAttribute('datetime', last.recordedAt);
+  await page.getByRole('button', { name: 'Refresh route' }).click();
+  await expect(page.getByText('This tracker is unavailable.')).toBeVisible();
+  await expect(page.locator('time')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Tracker' })).toHaveCount(0);
+  revoked = false;
+  await page.getByRole('button', { name: 'Refresh trackers' }).click();
+  await expect(page.locator('time.latest')).toHaveAttribute('datetime', last.recordedAt);
+});
+
+test('an expired session on a continuation clears private state', async ({ page }) => {
+  await page.route(api, route => {
+    const url = new URL(route.request().url());
+    return url.searchParams.has('cursor')
+      ? route.fulfill({ status: 401, json: { status: 401 } })
+      : route.fulfill({ json: { ...history([first]), nextCursor: 'next' } });
+  });
+  await page.goto(trackerMap);
+  await expect(page.getByText('Sign in to view your assigned trackers.')).toBeVisible();
+  await expect(page.locator('time')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Tracker' })).toHaveCount(0);
 });

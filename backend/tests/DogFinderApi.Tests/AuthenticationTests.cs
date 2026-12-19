@@ -137,8 +137,8 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
         await using var db = server.CreateContext(_database);
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync("CreateTracking");
-        var tracker = new Tracker { Id = "TRK-001", OwnerId = "synthetic-owner" };
-        db.Trackers.Add(tracker);
+        var tracker = new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "synthetic-owner" };
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO Trackers (Id, OwnerId) VALUES ({tracker.Id}, {tracker.LocalDeviceOwnerId})");
         db.Positions.Add(new Position
         {
             TrackerId = tracker.Id, Latitude = 0, Longitude = 0,
@@ -153,7 +153,7 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
 
         await migrator.MigrateAsync("CreateTracking");
         db.ChangeTracker.Clear();
-        Assert.Equal(tracker.Id, (await db.Trackers.SingleAsync()).Id);
+        Assert.Equal(tracker.Id, await db.Database.SqlQueryRaw<string>("SELECT Id AS [Value] FROM Trackers").SingleAsync());
         Assert.Equal(tracker.Id, (await db.Positions.SingleAsync()).TrackerId);
     }
 
@@ -369,55 +369,6 @@ public sealed class AuthenticationTests(TrackingDatabase server) : IClassFixture
         Assert.Equal(status, (int)response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(status, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetInt32());
-    }
-
-    private sealed class AuthClient : IDisposable
-    {
-        internal static readonly Uri Origin = new("https://localhost/");
-        internal CookieContainer Cookies { get; } = new();
-        internal HttpClient Http { get; }
-
-        internal AuthClient(HttpMessageHandler handler)
-        {
-            Http = new HttpClient(new CookieHandler(Cookies) { InnerHandler = handler }) { BaseAddress = Origin };
-        }
-
-        internal async Task<HttpResponseMessage> Post(string path, object? body)
-        {
-            Assert.Equal(HttpStatusCode.NoContent, (await Http.GetAsync("/api/auth/csrf")).StatusCode);
-            using var request = new HttpRequestMessage(HttpMethod.Post, path)
-            {
-                Content = body is null ? null : JsonContent.Create(body)
-            };
-            request.Headers.Add("X-XSRF-TOKEN", Cookies.GetCookies(Origin)["XSRF-TOKEN"]!.Value);
-            return await Http.SendAsync(request);
-        }
-
-        internal async Task<JsonElement> Session()
-        {
-            using var response = await Http.GetAsync("/api/auth/session");
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            return await ReadSession(response);
-        }
-
-        public void Dispose() => Http.Dispose();
-    }
-
-    private sealed class CookieHandler(CookieContainer cookies) : DelegatingHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var uri = request.RequestUri!;
-            var cookie = cookies.GetCookieHeader(uri);
-            // CookieContainer does not enforce SameSite. Apple's real cross-site POST omits Lax session cookies.
-            if (request.Method == HttpMethod.Post && uri.AbsolutePath == "/api/auth/apple/callback")
-                cookie = string.Join("; ", cookie.Split("; ").Where(item => !item.StartsWith("DogFinder.Session=")));
-            if (cookie.Length > 0) request.Headers.TryAddWithoutValidation("Cookie", cookie);
-            var response = await base.SendAsync(request, cancellationToken);
-            if (response.Headers.TryGetValues("Set-Cookie", out var headers))
-                foreach (var header in headers) cookies.SetCookies(uri, header);
-            return response;
-        }
     }
 
     private sealed class CapturedLogs : ILoggerProvider

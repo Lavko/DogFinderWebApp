@@ -13,7 +13,7 @@ import { Position } from './position';
 export interface PositionPage {
     positions: Array<Position>;
     /**
-     * True if this tracker has any history, even outside the requested range.
+     * True if this currently assigned tracker has any history, even outside the requested range.
      */
     hasRecordedPositions: boolean;
     /**

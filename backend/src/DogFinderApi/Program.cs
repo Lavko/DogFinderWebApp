@@ -2,6 +2,7 @@ using DogFinderApi.Authentication;
 using DogFinderApi.Tracking.CreatePosition;
 using DogFinderApi.Data;
 using DogFinderApi.Tracking.GetPositions;
+using DogFinderApi.Tracking.GetTrackers;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,8 +34,15 @@ if (app.Environment.IsDevelopment())
 
     app.Logger.LogInformation("DogFinder database connection verified.");
     app.MapCreatePosition();
-    app.MapGetPositions();
 }
+else
+{
+    // Preserve the unavailable device response when the authenticated GET shares this path.
+    app.MapPost("/api/trackers/{trackerId}/positions", () => Results.NotFound());
+}
+
+app.MapGetTrackers();
+app.MapGetPositions();
 
 await app.RunAsync();
 

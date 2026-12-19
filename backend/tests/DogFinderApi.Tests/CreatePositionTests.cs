@@ -19,8 +19,8 @@ public sealed class CreatePositionTests(TrackingDatabase server) : IClassFixture
     {
         await using var db = server.CreateContext(_database);
         await db.Database.MigrateAsync();
-        db.Trackers.AddRange(new Tracker { Id = "TRK-001", OwnerId = "first" },
-            new Tracker { Id = "TRK-002", OwnerId = "second" });
+        db.Trackers.AddRange(new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "first" },
+            new Tracker { Id = "TRK-002", LocalDeviceOwnerId = "second" });
         await db.SaveChangesAsync();
     }
 
@@ -156,7 +156,7 @@ public sealed class CreatePositionTests(TrackingDatabase server) : IClassFixture
         Assert.Equal(2, await db.Positions.CountAsync());
 
         await db.Trackers.Where(t => t.Id == "TRK-001").ExecuteUpdateAsync(
-            update => update.SetProperty(t => t.OwnerId, "second"));
+            update => update.SetProperty(t => t.LocalDeviceOwnerId, "second"));
         Assert.Equal(404, await Post(first));
         Assert.Equal(200, await Post(reassigned));
         Assert.Equal(2, await db.Positions.CountAsync());

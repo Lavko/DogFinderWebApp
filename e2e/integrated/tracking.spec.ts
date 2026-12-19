@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { tilePng, tileUrl } from '../tile-fixture';
+import { signIn } from './auth-fixtures';
 import { expectRouteGeometry } from './geometry';
 import { coordinateSentinels, defaultBounds, fixedNow, first, latest, mapPath, middle, positions, positionsPath, tracker } from './fixtures';
 
@@ -11,6 +12,7 @@ const latestTime = (page: Page) => page.locator('time.latest');
 
 test.beforeEach(async ({ page, baseURL }) => {
   await page.clock.setFixedTime(new Date(fixedNow));
+  await signIn(page.request);
   // Disallow external requests even if the configured provider changes.
   await page.route('**/*', route =>
     new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort(),
@@ -167,11 +169,24 @@ test('a same-route tracker change clears the authorized route for unavailable tr
       history.pushState(null, '', path);
       dispatchEvent(new PopStateEvent('popstate'));
     }, mapPath(id));
-    await expect(page.getByText(id, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(mapPath(id));
     await expect(status(page)).toHaveText('This tracker is unavailable.');
     await expect(map(page)).toHaveCount(0);
     await expect(latestTime(page)).toHaveCount(0);
   }
+});
+
+test('sign out clears the authenticated route and denies direct reads', async ({ page }) => {
+  await page.goto(mapPath());
+  await expect(latestTime(page)).toHaveAttribute('datetime', latest.recordedAt);
+  await page.getByText('Show route timestamps').click();
+  await expect(page.getByRole('list').locator('time')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByText('Sign in to view your assigned trackers.')).toBeVisible();
+  await expect(map(page)).toHaveCount(0);
+  await expect(page.locator('time')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Tracker' })).toHaveCount(0);
+  expect((await page.request.get(positionsPath(tracker), { params: defaultBounds })).status()).toBe(401);
 });
 
 test('a delayed real read cannot replace the retried range after an injected failure', async ({ page }) => {

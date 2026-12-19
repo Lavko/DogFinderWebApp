@@ -33,6 +33,11 @@ export const appConfig: ApplicationConfig = {
         loadComponent: () => import('./authentication/auth-page').then(m => m.AuthPage),
       },
       {
+        path: 'trackers',
+        pathMatch: 'full',
+        loadComponent: () => import('./tracker-map/tracker-map').then(m => m.TrackerMap),
+      },
+      {
         path: 'trackers/:trackerId/map',
         loadComponent: () => import('./tracker-map/tracker-map').then(m => m.TrackerMap),
       },

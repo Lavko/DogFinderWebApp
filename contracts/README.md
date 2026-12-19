@@ -1,7 +1,7 @@
 # Tracking contract
 
 Edit [openapi.yaml](openapi.yaml) first. It defines the tracking operations
-from Story #6 and account authentication for Story #21.
+from Story #6, account authentication for Story #21, tracker visibility for Story #22 and the administrative operations specified in #29.
 
 ## Regenerate and verify
 
@@ -37,13 +37,16 @@ in #9. Keep full UTC strings to preserve sub-millisecond precision.
 
 ## Local access and implementation handoff
 
-The local contract declares no credential exchange. Restrict endpoints
-to loopback development and isolated tests with synthetic data. Resolve
-the synthetic owner or device assignment from trusted server configuration
-on each request, including subsequent pages. Deny missing assignments.
-Never register a tracker from its path ID. Before enabling real devices or
-external deployment, define authentication in OpenAPI and enforce device
-identity and owner access on the backend.
+Device writes remain restricted to synthetic Development data and a trusted
+server-side device binding. Browser tracker reads require an application
+cookie and current membership on every page, including metadata. Unknown,
+detached and foreign IDs share the 404 response. A cursor only carries paging
+state. Users and Admins have identical history scope.
+The generated administrative account, tracker and assignment operations are
+the contract for #37–39. They require Admin authorization and CSRF validation
+on PUT and DELETE. Their backend and UI arrive in those tasks. The development
+proxy continues to block those mutations until they are implemented. The
+current branch provides the own-tracker listing and authenticated history.
 
 | Task | Checks beyond schema validation |
 | --- | --- |
@@ -52,6 +55,8 @@ identity and owner access on the backend.
 | #8 | Test [from, to), the seven-day limit, cursor binding, order, scope and both empty states. |
 | #9 | Use the generated read operation and retain an unchanged range throughout pagination. |
 | #16 | Verify the integrated flow against the real API and isolated SQL Server. |
+| #41 | Check anonymous access, exact assignment membership and revocation on every history page. |
+| #42 | Use the generated assigned-tracker listing and clear private route state on session and tracker changes. |
 
 ## Authentication contract
 

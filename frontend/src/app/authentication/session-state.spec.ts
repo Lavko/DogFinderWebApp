@@ -75,6 +75,13 @@ describe('Application session state', () => {
     expect(state.state()).toEqual({ kind: 'anonymous' });
   });
 
+  it('keeps an authenticated snapshot when the browser clock is far behind the server', () => {
+    state.refresh();
+    http.expectOne('/api/auth/session').flush({ ...session, expiresAt: '2026-12-01T10:00:00Z' });
+    vi.advanceTimersByTime(1000);
+    expect(state.state().kind).toBe('authenticated');
+  });
+
   it('clears expired sessions and cancels pending reads on logout', () => {
     state.refresh();
     http.expectOne('/api/auth/session').flush({ ...session, expiresAt: '2026-01-15T10:00:01Z' });

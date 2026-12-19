@@ -99,11 +99,40 @@ wait_for_address() {
 (
   cd "$root/backend/src/DogFinderApi"
   export ASPNETCORE_ENVIRONMENT=Development DOTNET_ENVIRONMENT=Development
-  export LocalOwner__OwnerId=local-owner-1 LocalDevice__OwnerId=local-owner-1 LocalDevice__TrackerId=TRK-001
+  export LocalDevice__OwnerId=local-owner-1 LocalDevice__TrackerId=TRK-001
   exec dotnet bin/Debug/net10.0/DogFinderApi.dll --urls http://127.0.0.1:0
 ) > "$scratch/api.log" 2>&1 &
 api_pid=$!
 DOGFINDER_E2E_API="$(wait_for_address "$api_pid" "$scratch/api.log" 's/.*Now listening on: (http:\/\/127\.0\.0\.1:[0-9]+).*/\1/p')"
+# Register actual synthetic accounts and explicitly map the old local labels by stable IDs.
+owners="$(DOGFINDER_REGISTER_API="$DOGFINDER_E2E_API" node --input-type=module <<'JS'
+import { request } from '@playwright/test';
+const ids = [];
+for (const email of ['tracker-owner-1@example.test', 'tracker-owner-2@example.test']) {
+  const api = await request.newContext({ baseURL: process.env.DOGFINDER_REGISTER_API });
+  try {
+    if ((await api.get('/api/auth/csrf')).status() !== 204) throw new Error('Fixture CSRF failed');
+    const token = (await api.storageState()).cookies.find(cookie => cookie.name === 'XSRF-TOKEN');
+    if (!token) throw new Error('Fixture CSRF token unavailable');
+    const response = await api.post('/api/auth/register', {
+      headers: { 'X-XSRF-TOKEN': token.value },
+      data: { email, password: 'synthetic long passphrase' }
+    });
+    if (response.status() !== 201) throw new Error('Fixture registration failed');
+    const { id } = await response.json();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Invalid fixture account ID');
+    ids.push(id);
+  } finally {
+    await api.dispose();
+  }
+}
+process.stdout.write(ids.join(' '));
+JS
+)"
+read -r owner1 owner2 <<< "$owners"
+run_test_sqlcmd -d DogFinder -v Owner1UserId="$owner1" Owner2UserId="$owner2" < "$root/backend/scripts/map-local-owners.sql"
+# Repeat the mapping to exercise idempotence in the disposable database.
+run_test_sqlcmd -d DogFinder -v Owner1UserId="$owner1" Owner2UserId="$owner2" < "$root/backend/scripts/map-local-owners.sql"
 unset ConnectionStrings__DogFinder sql_password
 
 (

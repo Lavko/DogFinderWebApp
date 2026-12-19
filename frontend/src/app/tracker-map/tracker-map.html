@@ -3,16 +3,66 @@
     <a class="back" routerLink="/">← Home</a>
     <div class="title-row">
       <h1>Route history</h1>
-      <span class="tracker">{{ trackerId() }}</span>
+      @if (selected(); as tracker) {
+        <span class="tracker">{{ tracker }}</span>
+      }
     </div>
+    @if (auth().kind === 'authenticated') {
+      <div class="account-actions">
+        <a routerLink="/account">Account</a>
+        <button pButton type="button" severity="secondary" (click)="logout()">Sign out</button>
+      </div>
+    }
   </header>
 
+  @if (auth(); as session) {
+    @if (session.kind === 'idle' || session.kind === 'loading') {
+      <section class="panel status"><p role="status">Checking your session…</p></section>
+    } @else if (session.kind === 'anonymous') {
+      <section class="panel status">
+        <p role="status">Sign in to view your assigned trackers.</p>
+        <a pButton routerLink="/sign-in">Sign in</a>
+      </section>
+    } @else if (session.kind === 'error') {
+      <section class="panel status">
+        <p role="status">{{ session.message }}</p>
+        <button pButton type="button" (click)="refreshTrackers()">Retry</button>
+      </section>
+    } @else if (trackerIds(); as trackers) {
+      <section class="panel filters" aria-label="Assigned trackers">
+        @if (trackers.length) {
+          <div class="field">
+            <label id="tracker-label" for="assigned-tracker">Tracker</label>
+            <p-select inputId="assigned-tracker" ariaLabelledBy="tracker-label" appendTo="body"
+              [options]="trackers" [ngModel]="selected()" placeholder="Select a tracker" (ngModelChange)="changeTracker($event)" />
+          </div>
+        } @else {
+          <p role="status">No trackers are assigned to your account.</p>
+        }
+        <button pButton type="button" severity="secondary" (click)="refreshTrackers()">Refresh trackers</button>
+      </section>
+      @if (trackerId() && !selected()) {
+        <section class="panel status" aria-label="Route status"><p role="status">This tracker is unavailable.</p></section>
+      }
+    } @else if (assignments().kind === 'error') {
+      <section class="panel status">
+        <p role="status">Assigned trackers could not be loaded.</p>
+        <button pButton type="button" (click)="refreshTrackers()">Retry</button>
+      </section>
+    } @else {
+      <section class="panel status"><p role="status">Loading assigned trackers…</p></section>
+    }
+  }
+
+  @if (selected()) {
   <section class="panel filters" aria-label="Route filters">
     <div class="field">
       <label id="range-label" for="history-range">Time range</label>
       <p-select inputId="history-range" ariaLabelledBy="range-label" appendTo="body" scrollHeight="19rem" [options]="ranges"
         optionLabel="label" optionValue="value" [ngModel]="range()" (ngModelChange)="selectRange($event)" />
     </div>
+
+    <button pButton type="button" severity="secondary" (click)="refreshRoute()">Refresh route</button>
 
     @if (range() === 'custom') {
       <form class="custom" (submit)="applyCustom($event, from.value, to.value)">
@@ -69,6 +119,7 @@
             @case ('empty-range') { No measurements in this time range. }
             @case ('no-history') { This tracker has never reported a position. }
             @case ('unavailable') { This tracker is unavailable. }
+            @case ('unauthorized') { Sign in to view your assigned trackers. }
             @case ('access-denied') { You do not have access to this tracker. }
             @case ('error') { Route history could not be loaded. }
             @case ('invalid-range') { Enter a valid start and end time no more than 7 days apart. }
@@ -80,5 +131,6 @@
         }
       </section>
     }
+  }
   }
 </main>

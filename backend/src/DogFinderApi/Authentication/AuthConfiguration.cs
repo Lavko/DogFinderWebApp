@@ -75,7 +75,7 @@ internal static class AuthConfiguration
     {
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments("/api/auth"))
+            if (IsPrivateBrowserApi(context))
             {
                 context.Response.Headers.CacheControl = "no-store";
                 var remote = context.Connection.RemoteIpAddress;
@@ -92,8 +92,8 @@ internal static class AuthConfiguration
             }
             await next();
         });
-        // Preserve the published tracking error responses. Only authentication needs this fallback.
-        app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/auth"), auth =>
+        // Session verification can fail before the private browser endpoint runs.
+        app.UseWhen(IsPrivateBrowserApi, auth =>
             auth.UseExceptionHandler(handler => handler.Run(async context =>
                 await Results.Problem(statusCode: 500, title: "Unexpected server error").ExecuteAsync(context))));
 
@@ -102,4 +102,9 @@ internal static class AuthConfiguration
         app.UseAuthorization();
         app.MapAuthEndpoints();
     }
+
+    private static bool IsPrivateBrowserApi(HttpContext context) =>
+        context.Request.Path.StartsWithSegments("/api/auth") ||
+        (context.Request.Path.StartsWithSegments("/api/trackers") &&
+            (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)));
 }

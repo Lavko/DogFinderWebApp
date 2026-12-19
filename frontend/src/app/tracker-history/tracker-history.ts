@@ -12,7 +12,7 @@ export interface RoutePoint {
 }
 
 export type HistoryState =
-  | { readonly kind: 'idle' | 'loading' | 'empty-range' | 'no-history' | 'unavailable' | 'access-denied' | 'invalid-range' }
+  | { readonly kind: 'idle' | 'loading' | 'empty-range' | 'no-history' | 'unavailable' | 'unauthorized' | 'access-denied' | 'invalid-range' }
   | { readonly kind: 'data'; readonly points: readonly RoutePoint[] }
   | { readonly kind: 'error' };
 
@@ -50,6 +50,10 @@ export class TrackerHistory {
     if (this.selection && this.state().kind === 'error') {
       this.requests.next(this.selection);
     }
+  }
+
+  refresh(): void {
+    if (this.selection) this.requests.next(this.selection);
   }
 
   private read({ trackerId, from, to }: Selection) {
@@ -93,7 +97,8 @@ export class TrackerHistory {
 function failureState(error: unknown): HistoryState {
   // Use the HTTP status and keep server-provided details out of feature state.
   if (error instanceof HttpErrorResponse) {
-    if (error.status === 401 || error.status === 403) {
+    if (error.status === 401) return { kind: 'unauthorized' };
+    if (error.status === 403) {
       return { kind: 'access-denied' };
     }
     if (error.status === 404) {

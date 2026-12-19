@@ -10,6 +10,10 @@ test('email registration and application session work through the actual API and
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText(email)).toBeVisible();
   await expect(page.getByText('Your email address is unconfirmed.')).toBeVisible();
+  await page.getByRole('link', { name: 'Open tracker map' }).click();
+  await expect(page.getByText('No trackers are assigned to your account.')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Tracker' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Account', exact: true }).click();
 
   await page.reload();
   await expect(page.getByText(email)).toBeVisible();

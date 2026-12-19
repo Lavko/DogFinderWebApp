@@ -117,7 +117,7 @@ describe('Tracker history', () => {
     },
   );
 
-  it.each([[401, 'access-denied'], [403, 'access-denied'], [404, 'unavailable']] as const)(
+  it.each([[401, 'unauthorized'], [403, 'access-denied'], [404, 'unavailable']] as const)(
     'clears coordinates on HTTP %i',
     (status, kind) => {
       history.load('A');

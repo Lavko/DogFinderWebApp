@@ -7,20 +7,24 @@ namespace DogFinderApi.Tracking.GetPositions;
 internal sealed record PositionDto(double Latitude, double Longitude, DateTime RecordedAt);
 internal sealed record PositionPage(PositionDto[] Positions, bool HasRecordedPositions, string? NextCursor);
 
+internal enum HistoryStatus { Success, Invalid, Unavailable }
+internal sealed record HistoryResult(HistoryStatus Status, PositionPage? Page = null);
+
 internal static class ReadHistory
 {
-    internal static async Task<PositionPage?> Execute(DogFinderDbContext db, string trackerId, string owner,
-        HistoryRequest request, CancellationToken cancellationToken)
+    internal static async Task<HistoryResult> Execute(DogFinderDbContext db, string trackerId, Guid userId,
+        HistoryRequest? request, CancellationToken cancellationToken)
     {
-        // Keep ownership stable until both the page and its history flag have been read.
+        // Hold the membership row until both the page and its history flag are read.
+        // Every continuation starts a fresh membership check.
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.RepeatableRead, cancellationToken);
-        var assignedOwner = await db.Trackers.AsNoTracking().Where(t => t.Id == trackerId)
-            .Select(t => t.OwnerId).SingleOrDefaultAsync(cancellationToken);
-        if (assignedOwner != owner)
-        {
-            return null;
-        }
+        if (!await db.TrackerAssignments.AsNoTracking().AnyAsync(
+                assignment => assignment.UserId == userId && assignment.TrackerId == trackerId,
+                cancellationToken))
+            return new(HistoryStatus.Unavailable);
+
+        if (request is null) return new(HistoryStatus.Invalid);
 
         var history = db.Positions.AsNoTracking().Where(p => p.TrackerId == trackerId);
         var range = history.Where(p => p.RecordedAt >= request.From && p.RecordedAt < request.To);
@@ -45,6 +49,6 @@ internal static class ReadHistory
 
         var positions = rows.Take(request.Limit)
             .Select(p => new PositionDto(p.Latitude, p.Longitude, p.RecordedAt.UtcDateTime)).ToArray();
-        return new PositionPage(positions, hasHistory, cursor);
+        return new(HistoryStatus.Success, new PositionPage(positions, hasHistory, cursor));
     }
 }

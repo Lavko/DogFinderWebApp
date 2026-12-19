@@ -11,6 +11,7 @@ public sealed class DogFinderDbContext(DbContextOptions<DogFinderDbContext> opti
 {
     public DbSet<ApplicationSession> Sessions => Set<ApplicationSession>();
     public DbSet<Tracker> Trackers => Set<Tracker>();
+    public DbSet<TrackerAssignment> TrackerAssignments => Set<TrackerAssignment>();
     public DbSet<Position> Positions => Set<Position>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -29,6 +30,7 @@ public sealed class DogFinderDbContext(DbContextOptions<DogFinderDbContext> opti
             ConcurrencyStamp = "efcfd9be-9f35-4ba7-90b0-f5f5859e858f"
         });
         modelBuilder.ApplyConfiguration(new TrackerConfiguration());
+        modelBuilder.ApplyConfiguration(new TrackerAssignmentConfiguration());
         modelBuilder.ApplyConfiguration(new PositionConfiguration());
     }
 }

@@ -11,11 +11,11 @@ internal static class StorePosition
         Measurement fix, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        // Keep the assignment stable and serialize submissions for this tracker until commit.
+        // Keep the local device binding stable and serialize submissions for this tracker until commit.
         var tracker = await db.Trackers
-            .FromSql($"SELECT Id, OwnerId FROM dbo.Trackers WITH (UPDLOCK) WHERE Id = {trackerId}")
+            .FromSql($"SELECT Id, LocalDeviceOwnerId FROM dbo.Trackers WITH (UPDLOCK) WHERE Id = {trackerId}")
             .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
-        if (tracker is null || tracker.OwnerId != owner)
+        if (tracker is null || tracker.LocalDeviceOwnerId != owner)
         {
             return StoreResult.Unavailable;
         }
