@@ -1,6 +1,6 @@
 # ADR 0001 — DogFinder backend architecture
 
-Accepted for #3 under #1.
+Accepted for #3 under #1. Superseded by [ADR 0003](0003-layered-backend.md) for backend organization and framework choices.
 
 ## Context
 

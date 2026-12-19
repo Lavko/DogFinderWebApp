@@ -162,6 +162,18 @@ public sealed class CreatePositionTests(TrackingDatabase server) : IClassFixture
         Assert.Equal(2, await db.Positions.CountAsync());
     }
 
+    [Theory]
+    [InlineData("FIRST")]
+    [InlineData("first ")]
+    public async Task DeviceBindingComparisonIsExact(string owner)
+    {
+        using var client = Client(owner: owner);
+        Assert.Equal(404, await Post(client));
+        await using var db = server.CreateContext(_database);
+        Assert.False(await db.Positions.AnyAsync());
+        Assert.Equal("first", (await db.Trackers.SingleAsync(t => t.Id == "TRK-001")).LocalDeviceOwnerId);
+    }
+
     [Fact]
     public async Task ProductionDoesNotExposeIngestion()
     {

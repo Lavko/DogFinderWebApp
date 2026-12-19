@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/DogFinderApi/DogFinderApi.csproj" />
+    <ProjectReference Include="../../src/DogFinderApi.Application/DogFinderApi.Application.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

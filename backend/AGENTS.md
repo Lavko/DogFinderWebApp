@@ -3,14 +3,16 @@
 ## Architecture
 
 - Use a modular monolith architecture.
-- Organize business functionality into vertical slices.
-- Keep domain logic independent of HTTP concerns.
-- Keep endpoints thin.
+- Use separate Application, Services and Infrastructure projects.
+- Keep controllers and HTTP concerns in Application, business operations in Services, and EF Core entities, configurations, context and migrations in Infrastructure.
+- Keep controllers thin and dispatch business operations through MediatR.
+- Organize MediatR requests in Commands and Queries folders; keep each request and its handler in one file.
+- Keep models and entities limited to data and constructors; keep validation and mapping outside these classes.
+- Place FluentValidation validators in the Services Validations folder.
 - Avoid direct access to another module's internal data.
 - Prefer explicit dependencies through constructor injection.
 - Avoid generic repositories over Entity Framework Core.
-- Do not introduce MediatR or additional frameworks
-  without an architectural decision.
+- Record new framework or architecture decisions in an ADR.
 
 ## C# Conventions
 
@@ -25,7 +27,7 @@
 
 ## API
 
-- Use ASP.NET Core Minimal APIs.
+- Use standard ASP.NET Core controllers, grouped in the Application Controllers folder.
 - Follow the OpenAPI contract.
 - Return standardized ProblemDetails responses.
 - Validate request models.
@@ -34,7 +36,7 @@
 
 ## Database
 
-- Use Entity Framework Core.
+- Use Entity Framework Core for runtime database access. Do not execute hand-written SQL in application code.
 - Use explicit entity configurations.
 - Use AsNoTracking for read-only queries where appropriate.
 - Avoid N+1 queries.

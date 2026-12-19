@@ -1,13 +1,13 @@
 ---
 name: backend-feature
-description: Implement or fix a DogFinder ASP.NET Core Minimal API, domain rule or EF Core persistence feature.
+description: Implement or fix a DogFinder ASP.NET Core controller, domain rule or EF Core persistence feature.
 ---
 
 # Backend Feature
 
 Read the root and affected directory AGENTS.md files, relevant architecture notes and available issue context. Follow the project language and reporting rules.
 
-1. Find the owning module, nearest vertical slice and OpenAPI operation. Apply api-contract before changing public behavior. Keep the endpoint thin and enforce ownership in the data access path.
+1. Find the owning module, nearest command or query and OpenAPI operation. Apply api-contract before changing public behavior. Keep the controller thin and enforce ownership in the data access path.
 
 2. Validate device input. Separate UTC fix and receipt times. Test reversed delivery and retries against the agreed ordering and deduplication rules. Avoid logging coordinates. Propagate cancellation and map errors to ProblemDetails.
 

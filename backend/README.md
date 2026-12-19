@@ -22,11 +22,11 @@ docker compose up -d --wait
 export ConnectionStrings__DogFinder="Server=127.0.0.1,14333;Database=DogFinder;User Id=sa;Password=$MSSQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
 dotnet tool restore
 dotnet restore
-dotnet ef database update --project src/DogFinderApi
+dotnet ef database update --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
 docker compose exec -T sql sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -d DogFinder' < scripts/local-trackers.sql
 export LocalDevice__TrackerId=TRK-001
 export LocalDevice__OwnerId=local-owner-1
-dotnet run --project src/DogFinderApi
+dotnet run --project src/DogFinderApi.Application
 ```
 
 EF creates the database if needed. Repeating the commands applies only pending
@@ -70,7 +70,7 @@ is equivalent to sending null. Changing coordinates or speed at the same
 instant returns 409 and preserves the original. Invalid input returns 400.
 Use UTC with a Z suffix and at most seven fractional digits. Submit delayed
 fixes with their original device timestamps. SQL Server serializes writes
-per tracker using an update lock during the device binding and retry checks.
+per tracker using a transactional EF Core update during the device binding and retry checks.
 
 ## Assign synthetic trackers locally
 
@@ -152,11 +152,11 @@ The SQL in `scripts/review/` is a review snapshot of both migration directions.
 Use EF for local setup. To reproduce the SQL with the connection string exported, run
 
 ```sh
-dotnet ef migrations script 0 CreateTracking --project src/DogFinderApi
-dotnet ef migrations script CreateTracking 0 --project src/DogFinderApi
-dotnet ef migrations script ExactProviderIdentity SharedTrackerAssignments --project src/DogFinderApi
-dotnet ef migrations script SharedTrackerAssignments ExactProviderIdentity --project src/DogFinderApi
-dotnet ef migrations has-pending-model-changes --project src/DogFinderApi
+dotnet ef migrations script 0 CreateTracking --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations script CreateTracking 0 --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations script ExactProviderIdentity SharedTrackerAssignments --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations script SharedTrackerAssignments ExactProviderIdentity --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations has-pending-model-changes --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
 ```
 
 The original CreateTracking reverse script drops Positions before Trackers
@@ -176,7 +176,7 @@ dotnet build
 dotnet test
 ```
 
-See [ADR 0001](../docs/adr/0001-backend-architecture.md) for the architecture.
+See [ADR 0003](../docs/adr/0003-layered-backend.md) for the current architecture and [ADR 0001](../docs/adr/0001-backend-architecture.md) for its history.
 
 ## Application authentication
 
@@ -226,8 +226,8 @@ For review, regenerate the account migration SQL with the connection string
 exported:
 
 ```sh
-dotnet ef migrations script CreateTracking CreateAccounts --project src/DogFinderApi
-dotnet ef migrations script CreateAccounts CreateTracking --project src/DogFinderApi
-dotnet ef migrations script CreateAccounts ExactProviderIdentity --project src/DogFinderApi
-dotnet ef migrations script ExactProviderIdentity CreateAccounts --project src/DogFinderApi
+dotnet ef migrations script CreateTracking CreateAccounts --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations script CreateAccounts CreateTracking --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations script CreateAccounts ExactProviderIdentity --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
+dotnet ef migrations script ExactProviderIdentity CreateAccounts --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
 ```

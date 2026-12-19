@@ -76,7 +76,7 @@ export ConnectionStrings__DogFinder="Server=${sql_binding%:*},${sql_binding##*:}
   dotnet restore
   dotnet build --no-restore
   ASPNETCORE_ENVIRONMENT=Production DOTNET_ENVIRONMENT=Production \
-    dotnet ef database update --no-build --project src/DogFinderApi
+    dotnet ef database update --no-build --project src/DogFinderApi.Infrastructure --startup-project src/DogFinderApi.Application
 )
 run_test_sqlcmd -d DogFinder < "$root/backend/scripts/local-trackers.sql"
 run_test_sqlcmd -d DogFinder < integrated/trackers.sql
@@ -97,10 +97,10 @@ wait_for_address() {
 }
 
 (
-  cd "$root/backend/src/DogFinderApi"
+  cd "$root/backend/src/DogFinderApi.Application"
   export ASPNETCORE_ENVIRONMENT=Development DOTNET_ENVIRONMENT=Development
   export LocalDevice__OwnerId=local-owner-1 LocalDevice__TrackerId=TRK-001
-  exec dotnet bin/Debug/net10.0/DogFinderApi.dll --urls http://127.0.0.1:0
+  exec dotnet bin/Debug/net10.0/DogFinderApi.Application.dll --urls http://127.0.0.1:0
 ) > "$scratch/api.log" 2>&1 &
 api_pid=$!
 DOGFINDER_E2E_API="$(wait_for_address "$api_pid" "$scratch/api.log" 's/.*Now listening on: (http:\/\/127\.0\.0\.1:[0-9]+).*/\1/p')"
