@@ -1,3 +1,4 @@
+using DogFinderApi.Authentication;
 using DogFinderApi.Data;
 using DogFinderApi.Tracking;
 using Microsoft.Data.SqlClient;
@@ -24,7 +25,7 @@ public sealed class TrackingDatabase : IAsyncLifetime
     {
         var connection = new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = database };
         return new DogFinderDbContext(new DbContextOptionsBuilder<DogFinderDbContext>()
-            .UseSqlServer(connection.ConnectionString).Options);
+            .UseSqlServer(connection.ConnectionString, options => options.CommandTimeout(120)).Options);
     }
 }
 
@@ -43,13 +44,13 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
     {
         await using var db = server.CreateContext("TrackerIds");
         await db.Database.MigrateAsync();
-        db.Trackers.AddRange(new Tracker { Id = "Trk-01_A", OwnerId = "first" },
-            new Tracker { Id = "trk-01_A", OwnerId = "second" });
+        db.Trackers.AddRange(new Tracker { Id = "Trk-01_A", LocalDeviceOwnerId = "first" },
+            new Tracker { Id = "trk-01_A", LocalDeviceOwnerId = "second" });
         await db.SaveChangesAsync();
         Assert.Equal("first", await db.Trackers.Where(t => t.Id == "Trk-01_A")
-            .Select(t => t.OwnerId).SingleAsync());
+            .Select(t => t.LocalDeviceOwnerId).SingleAsync());
 
-        db.Trackers.Add(new Tracker { Id = "TRK:001", OwnerId = "owner" });
+        db.Trackers.Add(new Tracker { Id = "TRK:001", LocalDeviceOwnerId = "owner" });
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Contains("CK_Trackers_Id", Assert.IsType<SqlException>(error.InnerException).Message);
     }
@@ -62,8 +63,8 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
     {
         await using var db = server.CreateContext($"ExactTrackerId_{Guid.NewGuid():N}");
         await db.Database.MigrateAsync();
-        db.Trackers.AddRange(new Tracker { Id = "TRK-001", OwnerId = "owner" },
-            new Tracker { Id = "TRK-001_ABC", OwnerId = "owner" });
+        db.Trackers.AddRange(new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "owner" },
+            new Tracker { Id = "TRK-001_ABC", LocalDeviceOwnerId = "owner" });
         db.Positions.AddRange(Fix("TRK-001", Start), Fix("TRK-001_ABC", Start));
         await db.SaveChangesAsync();
 
@@ -85,7 +86,7 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
         await db.Database.MigrateAsync();
         Assert.False(await db.Trackers.AnyAsync());
 
-        db.Trackers.Add(new Tracker { Id = "TRK-001", OwnerId = "owner" });
+        db.Trackers.Add(new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "owner" });
         db.Positions.Add(Fix("TRK-001", Start));
         await db.SaveChangesAsync();
 
@@ -97,12 +98,62 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
     }
 
     [Fact]
+    public async Task SharedAssignmentsMigrationPreservesLegacyBindingsAndHistoryWithoutInferredAccess()
+    {
+        await using var db = server.CreateContext("SharedAssignments");
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("ExactProviderIdentity");
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        db.Users.AddRange(
+            new ApplicationUser { Id = first, UserName = first.ToString(), Email = "first@example.test", NormalizedEmail = "FIRST@EXAMPLE.TEST" },
+            new ApplicationUser { Id = second, UserName = second.ToString(), Email = "second@example.test", NormalizedEmail = "SECOND@EXAMPLE.TEST" });
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO Trackers (Id, OwnerId) VALUES (N'TRK-001', N'local-owner-1'), (N'TRK-002', N'unknown-owner')");
+        db.Positions.Add(Fix("TRK-001", Start));
+        await db.SaveChangesAsync();
+
+        await migrator.MigrateAsync();
+        Assert.Equal("local-owner-1", (await db.Trackers.AsNoTracking().SingleAsync(t => t.Id == "TRK-001")).LocalDeviceOwnerId);
+        Assert.Equal("unknown-owner", (await db.Trackers.AsNoTracking().SingleAsync(t => t.Id == "TRK-002")).LocalDeviceOwnerId);
+        Assert.Equal(Start, (await db.Positions.AsNoTracking().SingleAsync()).RecordedAt);
+        Assert.Empty(await db.TrackerAssignments.ToArrayAsync());
+
+        db.TrackerAssignments.AddRange(
+            new TrackerAssignment { UserId = first, TrackerId = "TRK-001" },
+            new TrackerAssignment { UserId = second, TrackerId = "TRK-001" },
+            new TrackerAssignment { UserId = first, TrackerId = "TRK-002" });
+        await db.SaveChangesAsync();
+        Assert.Equal(3, await db.TrackerAssignments.CountAsync());
+        db.ChangeTracker.Clear();
+        db.TrackerAssignments.Add(new TrackerAssignment { UserId = first, TrackerId = "TRK-001" });
+        var duplicate = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(2627, Assert.IsType<SqlException>(duplicate.InnerException).Number);
+        db.ChangeTracker.Clear();
+        db.TrackerAssignments.Add(new TrackerAssignment { UserId = second, TrackerId = "TRK-002 " });
+        var padded = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(547, Assert.IsType<SqlException>(padded.InnerException).Number);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync("ExactProviderIdentity");
+        Assert.Equal("local-owner-1", await db.Database.SqlQueryRaw<string>("SELECT OwnerId AS [Value] FROM Trackers WHERE Id = N'TRK-001'").SingleAsync());
+        Assert.Equal(Start, (await db.Positions.AsNoTracking().SingleAsync()).RecordedAt);
+        await migrator.MigrateAsync();
+        Assert.Empty(await db.TrackerAssignments.ToArrayAsync());
+        db.Trackers.Add(new Tracker { Id = "TRK-NOBINDING" });
+        await db.SaveChangesAsync();
+        var rollback = await Assert.ThrowsAsync<SqlException>(() => migrator.MigrateAsync("ExactProviderIdentity"));
+        Assert.Equal(51002, rollback.Number);
+        Assert.True(await db.Trackers.AnyAsync(t => t.Id == "TRK-NOBINDING"));
+    }
+
+    [Fact]
     public async Task DelayedFixesKeepDevicePrecisionAndDatabaseTimeWithinTrackerScope()
     {
         await using var db = server.CreateContext("History");
         await db.Database.MigrateAsync();
-        db.Trackers.AddRange(new Tracker { Id = "TRK-001", OwnerId = "first" },
-            new Tracker { Id = "TRK-002", OwnerId = "second" });
+        db.Trackers.AddRange(new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "first" },
+            new Tracker { Id = "TRK-002", LocalDeviceOwnerId = "second" });
         var later = Fix("TRK-001", Start.AddTicks(1));
         db.Positions.Add(later);
         await db.SaveChangesAsync();
@@ -135,7 +186,7 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
     {
         await using var db = server.CreateContext("Duplicates");
         await db.Database.MigrateAsync();
-        db.Trackers.Add(new Tracker { Id = "TRK-001", OwnerId = "owner" });
+        db.Trackers.Add(new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "owner" });
         db.Positions.Add(Fix("TRK-001", Start));
         await db.SaveChangesAsync();
 
@@ -159,7 +210,7 @@ public sealed class TrackingTests(TrackingDatabase server) : IClassFixture<Track
     {
         await using var db = server.CreateContext($"InvalidFix_{Guid.NewGuid():N}");
         await db.Database.MigrateAsync();
-        db.Trackers.Add(new Tracker { Id = "TRK-001", OwnerId = "owner" });
+        db.Trackers.Add(new Tracker { Id = "TRK-001", LocalDeviceOwnerId = "owner" });
         await db.SaveChangesAsync();
         db.Positions.Add(new Position
         {

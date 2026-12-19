@@ -22,6 +22,8 @@ import { CreatePosition } from '../model/createPosition';
 import { PositionPage } from '../model/positionPage';
 // @ts-ignore
 import { ProblemDetails } from '../model/problemDetails';
+// @ts-ignore
+import { TrackerSummary } from '../model/trackerSummary';
 
 // @ts-ignore
 import { BASE_PATH, COLLECTION_FORMATS }                     from '../variables';
@@ -111,8 +113,64 @@ export class TrackingService extends BaseService {
     }
 
     /**
-     * Read a chronological page of tracker history
-     * Require from &lt; to and a duration of at most 168 hours. Filter on recordedAt in [from, to). Sort ascending by recordedAt then internal ID. The last item across all pages is the latest fix in this range. Follow nextCursor with unchanged tracker and bounds until null. A refresh starts without a cursor and includes newly arrived fixes. Reject malformed or mismatched cursors and invalid ranges with 400.
+     * List trackers currently assigned to the signed-in account
+     * Returns only current assignments, ordered by exact tracker ID. An account with no assignments receives an empty array. Admins have the same scope as Users.
+     * @endpoint get /api/trackers
+     * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+     * @param reportProgress flag to report request and response progress.
+     * @param options additional options
+     */
+    public getAssignedTrackers(observe?: 'body', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json' | 'application/problem+json', context?: HttpContext, transferCache?: boolean}): Observable<Array<TrackerSummary>>;
+    public getAssignedTrackers(observe?: 'response', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json' | 'application/problem+json', context?: HttpContext, transferCache?: boolean}): Observable<HttpResponse<Array<TrackerSummary>>>;
+    public getAssignedTrackers(observe?: 'events', reportProgress?: boolean, options?: {httpHeaderAccept?: 'application/json' | 'application/problem+json', context?: HttpContext, transferCache?: boolean}): Observable<HttpEvent<Array<TrackerSummary>>>;
+    public getAssignedTrackers(observe: any = 'body', reportProgress: boolean = false, options?: {httpHeaderAccept?: 'application/json' | 'application/problem+json', context?: HttpContext, transferCache?: boolean}): Observable<any> {
+
+        let localVarHeaders = this.defaultHeaders;
+
+        // authentication (appCookie) required
+
+        const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
+            'application/json',
+            'application/problem+json'
+        ]);
+        if (localVarHttpHeaderAcceptSelected !== undefined) {
+            localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+        }
+
+        const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+
+        const localVarTransferCache: boolean = options?.transferCache ?? true;
+
+
+        let responseType_: 'text' | 'json' | 'blob' = 'json';
+        if (localVarHttpHeaderAcceptSelected) {
+            if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+                responseType_ = 'text';
+            } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+                responseType_ = 'json';
+            } else {
+                responseType_ = 'blob';
+            }
+        }
+
+        let localVarPath = `/api/trackers`;
+        const { basePath, withCredentials } = this.configuration;
+        return this.httpClient.request<Array<TrackerSummary>>('get', `${basePath}${localVarPath}`,
+            {
+                context: localVarHttpContext,
+                responseType: <any>responseType_,
+                ...(withCredentials ? { withCredentials } : {}),
+                headers: localVarHeaders,
+                observe: observe,
+                ...(localVarTransferCache !== undefined ? { transferCache: localVarTransferCache } : {}),
+                reportProgress: reportProgress
+            }
+        );
+    }
+
+    /**
+     * Read a chronological page of assigned tracker history
+     * Require current assignment before reading data or history metadata. All history is visible to current members, including fixes recorded before the grant. Recheck membership on every page, even with a valid cursor. Unknown, detached and foreign tracker IDs return the same 404. Require from &lt; to and a duration of at most 168 hours. Filter on recordedAt in [from, to). Sort ascending by recordedAt then internal ID. The last item across all pages is the latest fix in this range. Follow nextCursor with unchanged tracker and bounds until null. A refresh starts without a cursor and includes newly arrived fixes. For assigned trackers, reject malformed or mismatched cursors and invalid ranges with 400.
      * @endpoint get /api/trackers/{trackerId}/positions
      * @param trackerId Explicitly provisioned identifier. No automatic registration.
      * @param from Inclusive UTC start.
@@ -176,6 +234,8 @@ export class TrackingService extends BaseService {
 
 
         let localVarHeaders = this.defaultHeaders;
+
+        // authentication (appCookie) required
 
         const localVarHttpHeaderAcceptSelected: string | undefined = options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept([
             'application/json',

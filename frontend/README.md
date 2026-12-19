@@ -16,8 +16,8 @@ heading. The landing page works without an API or database.
 
 Start SQL Server, apply migrations, load synthetic trackers and run the
 Development API using the [backend setup](../backend/README.md).
-Set `LocalOwner__OwnerId=local-owner-1` in the backend shell to read the
-synthetic tracker `TRK-001`. In a separate shell, run `npm ci` and `npm start`
+Register a synthetic account and explicitly assign it using the local mapping
+script in the backend instructions. In a separate shell, run `npm ci` and `npm start`
 from this directory. The Angular development server proxies `/api/**` to
 the loopback API on port 5255. Tracking requests through the proxy are read-only.
 Authentication permits only the explicitly listed POST paths below.
@@ -35,7 +35,14 @@ of these services.
 
 ## Tracker map
 
-Use **Open tracker map** on the landing page to open the route for `TRK-001`.
+Use **Open tracker map** from the landing or account page. The map verifies
+the application session and loads current tracker IDs before requesting
+history. The tracker picker offers only current assignments. With no assignments
+the page shows an empty state. A direct unavailable tracker URL displays the
+same unavailable state as a detached tracker. Use **Refresh trackers** to
+recheck assignments and **Refresh route** to start a new page sequence.
+Account changes, logout, expiry and detected access loss clear the route,
+timestamps and in-flight page requests.
 The map defaults to the last 24 hours. Custom ranges use local start and end
 times, include the start, exclude the end, and span at most seven days.
 The latest fix and the measurement list show local times with the fractional
@@ -103,5 +110,6 @@ in addition to GET and HEAD. Browser device writes remain blocked.
 
 Google and Apple links use full-page navigation to the server's OIDC start
 endpoint. Redirects and secrets are managed on the backend. See the backend
-authentication instructions for provider setup. Tracking access is still
-limited to the local synthetic fixture until the assignment implementation.
+authentication instructions for provider setup. Tracker reads require current
+account membership. Administrative management is specified in the OpenAPI
+contract and implemented in subsequent tasks.

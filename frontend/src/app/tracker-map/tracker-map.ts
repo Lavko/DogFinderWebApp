@@ -1,12 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { HistoryRange } from '../tracker-history/history-range';
-import { TrackerHistory } from '../tracker-history/tracker-history';
+import { HistoryState, TrackerHistory } from '../tracker-history/tracker-history';
+import { map } from 'rxjs';
+import { SessionState } from '../authentication/session-state';
+import { AssignedTrackers } from './assigned-trackers';
 import { MeasurementTimePipe } from './measurement-time.pipe';
 import { RouteMap } from './route-map';
 
@@ -16,14 +19,41 @@ type RangeChoice = Extract<HistoryRange, string> | 'custom';
   selector: 'app-tracker-map',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MeasurementTimePipe, FormsModule, RouterLink, ButtonModule, InputTextModule, SelectModule, RouteMap],
-  providers: [TrackerHistory],
+  providers: [TrackerHistory, AssignedTrackers],
   templateUrl: './tracker-map.html',
   styleUrl: './tracker-map.css',
 })
 export class TrackerMap {
   private readonly history = inject(TrackerHistory);
-  protected readonly state = this.history.state;
-  protected readonly trackerId = signal('');
+  private readonly sessions = inject(SessionState);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly auth = this.sessions.state;
+  protected readonly assignments = inject(AssignedTrackers).state;
+  protected readonly trackerId = toSignal(this.route.paramMap.pipe(map(params => params.get('trackerId'))),
+    { initialValue: this.route.snapshot.paramMap.get('trackerId') });
+  private readonly denied = signal<{ accountId: string; ids: readonly string[] } | null>(null);
+  protected readonly trackerIds = computed(() => {
+    const auth = this.auth();
+    const assignments = this.assignments();
+    if (auth.kind !== 'authenticated' || assignments.kind !== 'ready' || assignments.session !== auth.session) return null;
+    const denied = this.denied();
+    return assignments.trackerIds.filter(id => denied?.accountId !== auth.session.id || !denied.ids.includes(id));
+  });
+  private readonly selection = computed(() => {
+    const auth = this.auth();
+    const trackerId = this.trackerId();
+    return auth.kind === 'authenticated' && trackerId && this.trackerIds()?.includes(trackerId)
+      ? { accountId: auth.session.id, trackerId } : null;
+  }, { equal: (a, b) => a?.accountId === b?.accountId && a?.trackerId === b?.trackerId });
+  protected readonly selected = computed(() => this.selection()?.trackerId ?? null);
+  private readonly loadedFor = signal<{ accountId: string; trackerId: string } | null>(null);
+  protected readonly state = computed<HistoryState>(() => {
+    const selected = this.selection();
+    const loaded = this.loadedFor();
+    return selected && loaded && selected.accountId === loaded.accountId && selected.trackerId === loaded.trackerId
+      ? this.history.state() : { kind: 'idle' };
+  });
   protected readonly range = signal<RangeChoice>('24h');
   protected readonly listOpen = signal(false);
   protected readonly latest = computed(() => {
@@ -41,19 +71,68 @@ export class TrackerMap {
   ];
 
   constructor() {
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
-      this.trackerId.set(params.get('trackerId') ?? '');
-      this.selectRange('24h');
+    this.sessions.refresh();
+
+    effect(() => {
+      const selection = this.selection();
+      this.history.clear();
+      this.loadedFor.set(selection);
+      this.listOpen.set(false);
+      if (selection) this.selectRange('24h');
     });
+
+    effect(() => {
+      const available = this.trackerIds();
+      if (!this.trackerId() && available?.length) {
+        void this.router.navigate(['/trackers', available[0], 'map'], { replaceUrl: true });
+      }
+    });
+
+    effect(() => {
+      if (this.assignments().kind === 'unauthorized' || this.state().kind === 'unauthorized') {
+        this.sessions.invalidate();
+        return;
+      }
+      const selection = this.selection();
+      if (selection && this.state().kind === 'unavailable') {
+        const denied = this.denied();
+        const ids = denied?.accountId === selection.accountId ? denied.ids : [];
+        this.denied.set({ accountId: selection.accountId, ids: [...ids, selection.trackerId] });
+      }
+    });
+  }
+
+  @HostListener('document:visibilitychange')
+  protected recheckVisibleSession(): void {
+    if (document.visibilityState === 'visible') this.refreshTrackers();
+  }
+
+  protected refreshTrackers(): void {
+    this.history.clear();
+    this.denied.set(null);
+    this.sessions.refresh();
+  }
+
+  protected changeTracker(id: string): void {
+    if (!this.trackerIds()?.includes(id) || id === this.trackerId()) return;
+    this.history.clear();
+    this.listOpen.set(false);
+    void this.router.navigate(['/trackers', id, 'map']);
+  }
+
+  protected logout(): void {
+    this.history.clear();
+    this.sessions.logout();
   }
 
   protected selectRange(range: RangeChoice): void {
     this.range.set(range);
     this.listOpen.set(false);
-    if (range === 'custom') {
+    const tracker = this.selected();
+    if (range === 'custom' || !tracker) {
       this.history.clear();
     } else {
-      this.history.load(this.trackerId(), range);
+      this.history.load(tracker, range);
     }
   }
 
@@ -64,12 +143,20 @@ export class TrackerMap {
 
   protected applyCustom(event: Event, from: string, to: string): void {
     event.preventDefault();
-    this.history.load(this.trackerId(), { from: localDate(from), to: localDate(to) });
+    const tracker = this.selected();
+    if (tracker) this.history.load(tracker, { from: localDate(from), to: localDate(to) });
+  }
+
+  protected refreshRoute(): void {
+    this.listOpen.set(false);
+    if (this.range() === 'custom') this.history.refresh();
+    else this.selectRange(this.range());
   }
 
   protected retry(): void {
     this.history.retry();
   }
+
 }
 
 function localDate(value: string): Date {

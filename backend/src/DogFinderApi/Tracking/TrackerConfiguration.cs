@@ -25,10 +25,10 @@ internal sealed class TrackerConfiguration : IEntityTypeConfiguration<Tracker>
         builder.ToTable("Trackers", table =>
         {
             table.HasCheckConstraint("CK_Trackers_Id", TrackerIdCheck(nameof(Tracker.Id)));
-            table.HasCheckConstraint("CK_Trackers_OwnerId", "LEN([OwnerId]) > 0");
+            table.HasCheckConstraint("CK_Trackers_LocalDeviceOwnerId", "LEN([LocalDeviceOwnerId]) > 0");
         });
         builder.HasKey(t => t.Id);
         ConfigureIdentifier(builder.Property(t => t.Id));
-        ConfigureIdentifier(builder.Property(t => t.OwnerId));
+        builder.Property(t => t.LocalDeviceOwnerId).HasMaxLength(100).UseCollation("Latin1_General_100_BIN2");
     }
 }

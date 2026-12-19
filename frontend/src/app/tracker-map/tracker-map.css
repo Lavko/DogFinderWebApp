@@ -64,3 +64,6 @@ details li { padding-block: .25rem; }
 @media (max-width: 46rem) {
   .results { grid-template-columns: minmax(0, 1fr); }
 }
+
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block-start: .75rem; }
+.account-actions a { color: var(--p-primary-color); }

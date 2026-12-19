@@ -172,8 +172,7 @@ namespace DogFinderApi.Data.Migrations
                         .HasColumnType("nvarchar(100)")
                         .UseCollation("Latin1_General_100_BIN2");
 
-                    b.Property<string>("OwnerId")
-                        .IsRequired()
+                    b.Property<string>("LocalDeviceOwnerId")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
                         .UseCollation("Latin1_General_100_BIN2");
@@ -184,7 +183,27 @@ namespace DogFinderApi.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_Trackers_Id", "LEN([Id]) > 0 AND DATALENGTH([Id]) = DATALENGTH(RTRIM([Id])) AND REPLACE([Id], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
 
-                            t.HasCheckConstraint("CK_Trackers_OwnerId", "LEN([OwnerId]) > 0");
+                            t.HasCheckConstraint("CK_Trackers_LocalDeviceOwnerId", "LEN([LocalDeviceOwnerId]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("DogFinderApi.Tracking.TrackerAssignment", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TrackerId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("UserId", "TrackerId");
+
+                    b.HasIndex("TrackerId");
+
+                    b.ToTable("TrackerAssignments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TrackerAssignments_TrackerId", "LEN([TrackerId]) > 0 AND DATALENGTH([TrackerId]) = DATALENGTH(RTRIM([TrackerId])) AND REPLACE([TrackerId], N'-', N'_') NOT LIKE N'%[^A-Za-z0-9_]%'");
                         });
                 });
 
@@ -348,6 +367,21 @@ namespace DogFinderApi.Data.Migrations
                         .WithMany()
                         .HasForeignKey("TrackerId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DogFinderApi.Tracking.TrackerAssignment", b =>
+                {
+                    b.HasOne("DogFinderApi.Tracking.Tracker", null)
+                        .WithMany()
+                        .HasForeignKey("TrackerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DogFinderApi.Authentication.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

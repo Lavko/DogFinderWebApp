@@ -5,7 +5,7 @@ import { catchError, concat, map, of, startWith, Subject, switchMap, timer, type
 import { AuthenticationService, type AccountSession, type Credentials } from '../../../generated/tracking';
 
 type Request =
-  | { kind: 'refresh' | 'logout' }
+  | { kind: 'refresh' | 'logout' | 'invalidate' }
   | { kind: 'login' | 'register'; credentials: Credentials };
 
 export type AuthState =
@@ -43,7 +43,12 @@ export class SessionState {
     this.commands.next({ kind: 'logout' });
   }
 
+  invalidate(): void {
+    this.commands.next({ kind: 'invalidate' });
+  }
+
   private execute(command: Request): Observable<AccountSession | null> {
+    if (command.kind === 'invalidate') return of(null);
     if (command.kind === 'refresh') {
       return this.client.getSession('body', false, { transferCache: false });
     }
@@ -69,7 +74,8 @@ export class SessionState {
     const remaining = Date.parse(session.expiresAt) - Date.now();
     if (!Number.isFinite(remaining) || remaining <= 0) return of({ kind: 'anonymous' });
     return concat(of<AuthState>({ kind: 'authenticated', session }),
-      timer(remaining).pipe(map((): AuthState => ({ kind: 'anonymous' }))));
+      // A skewed browser clock can exceed the platform's maximum timer delay.
+      timer(Math.min(remaining, 2_147_483_647)).pipe(switchMap(() => this.untilExpiry(session))));
   }
 }
 

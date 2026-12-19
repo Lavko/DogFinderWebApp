@@ -11,7 +11,7 @@ import { ButtonModule } from 'primeng/button';
       <div class="welcome">
         <h1>Welcome to DogFinder!</h1>
         <div class="actions">
-          <a pButton [routerLink]="['/trackers', trackerId, 'map']">Open tracker map</a>
+          <a pButton routerLink="/trackers">Open tracker map</a>
           <a pButton routerLink="/account" severity="secondary">Sign in / Account</a>
         </div>
       </div>
@@ -54,6 +54,4 @@ import { ButtonModule } from 'primeng/button';
     }
   `,
 })
-export class Landing {
-  protected readonly trackerId = 'TRK-001';
-}
+export class Landing {}

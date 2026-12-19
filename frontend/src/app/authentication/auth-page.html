@@ -19,6 +19,7 @@
           @if (!current.session.emailConfirmed) {
             <p>Your email address is unconfirmed.</p>
           }
+          <a pButton routerLink="/trackers">Open tracker map</a>
           <button pButton type="button" (click)="logout()">Sign out</button>
         } @else if (current.kind === 'anonymous') {
           <p>You are not signed in.</p>
